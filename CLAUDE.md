@@ -3,6 +3,10 @@
 Single-user personal TODO app. Owner reviews every diff; work in small
 increments (one migration / endpoint / component per change). Decisions live
 in `docs/adr/` — follow them; to change one, propose a new ADR first.
+The application is for personal use, to be developed quickly and provide control over the features to me.
+It is not to be overengineered, but I am a Computer Science Master’s student at a TOP European 
+university so part of this project should be learning some CS concepts. It is crucial to not overengineer 
+this applciation but also not dumb it down using some poor technologies, e.g. I'm not scared of Spring but we don't need to make it overcomplicated. The goal is to build a working app quickly, such that later modifications are possible on a short notice.
 
 ## Stack (fixed)
 - Backend: Java 21, Spring Boot 3, Gradle (Kotlin DSL), package-by-feature
