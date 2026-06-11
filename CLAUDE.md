@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+Single-user personal TODO app. Owner reviews every diff; work in small
+increments (one migration / endpoint / component per change). Decisions live
+in `docs/adr/` — follow them; to change one, propose a new ADR first.
+
+## Stack (fixed)
+- Backend: Java 21, Spring Boot 3, Gradle (Kotlin DSL), package-by-feature
+- Data: PostgreSQL, Flyway (plain SQL, `backend/src/main/resources/db/migration/`), jOOQ with codegen
+- API: contract-first — `backend/openapi.yaml` is source of truth; generate Java server interfaces + TS client
+- Frontend: React + TS + Vite, TanStack Table/Query, Mantine
+- Auth: Postgres-backed sessions, httpOnly/Secure/SameSite cookie, Argon2id; single seeded user, no registration
+- Deploy (Phase 4): Docker Compose on Hetzner VPS, nginx + certbot, GitHub Actions → GHCR → SSH deploy
+
+## Hard rules
+1. For the time being **Never add JPA / Hibernate / Spring Data JPA** (ADR-0002).
+2. Schema change = new Flyway migration + jOOQ regen. Never edit applied migrations.
+3. API change = edit `openapi.yaml`, then regenerate. Never hand-edit generated code (lives in `src/generated/`, not committed).
+4. All SQL via jOOQ DSL, parameterized. No string-concatenated SQL — especially in the filter compiler (ADR-0008).
+5. Every task query is scoped `user_id = ?` and `deleted_at IS NULL`, conjoined outside any user-supplied filter.
+6. Descriptions stored as raw Markdown; rendered sanitized (rehype-sanitize) on the frontend.
+7. Tests: unit-test the filter compiler densely; integration tests via Testcontainers (real Postgres, no DB mocks).
+8. Justify every new dependency in the commit message.
+
+## Domain essentials (ADR-0007)
+- `due_time` (nullable timestamptz) is the only scheduling field — a task without a deadline is legal.
+- "Urgent"/"These days"/"Long shot" are UI-only labels derived from `due_time` at render time; never stored.
+- Quick-add presets (`task_templates`) stamp a concrete `due_time` offset; they are never stored labels.
+- `categories` (flat) and `projects` (archivable, optional category) are separate tables.
+- Status enum INBOX/TODO/IN_PROGRESS/DONE/CANCELLED; transition enforcement deferred.
+- Task links: symmetric relates-to, single row, `from_id < to_id`.
+- Saved views: name + filter AST (JSONB, spec in ADR-0008) + layout JSONB (TanStack state, opaque to backend); homepage shows N views stacked.
+
+## Deferred — do not implement unless asked
+Recurrence, status state machine, multi-tenant features (registration/sharing),
+Google Calendar API push, WYSIWYG editor, Redis, queues, GraphQL, Kubernetes.
+
+## Phasing
+1. Skeleton: Compose+Postgres, Flyway V1 (ADR-0007), jOOQ codegen, `/healthz`, `GET /api/tasks` end-to-end, CI (build/test/codegen-freshness).
+2. CRUD + quick-add presets + table with column visibility + Markdown preview.
+3. Filter AST compiler (ADR-0008) + per-column filter UI + saved views + multi-view homepage.
+4. Auth, VPS, nginx/certbot, CD, backups (pg_dump+restic) **with scripted restore test**.
+5. Task links UI, ICS feed, Postgres FTS.
+
+## Conventions
+Records for DTOs · constructor injection · no Lombok · conventional commits ·
+Spotless (google-java-format) + ESLint/Prettier enforced in CI · frontend
+talks only through the generated client wrapped in TanStack Query hooks ·
+view/layout state persists server-side, not localStorage.
