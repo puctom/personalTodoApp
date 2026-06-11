@@ -19,17 +19,17 @@ CondNode := { "field": Field, "cmp": Cmp, "value": Value }
 | Field | Type | Comparators |
 |---|---|---|
 | status | enum | eq, neq, in, not_in |
-| kind | enum | eq, neq |
 | priority | int 0–3 | eq, neq, gte, lte, in |
 | category_id, project_id | id | eq, neq, in, not_in, is_null, not_null |
 | title, description | text | contains (ILIKE, escaped), eq (title only) |
 | location | text | contains, is_null |
-| due_date | date | eq, before, after, between, is_null, not_null, **within_days** (≤ today+N), **overdue** (no value) |
-| scheduled_at, completed_at | timestamptz | before, after, between, is_null, not_null |
+| due_time | timestamptz | before, after, between, is_null, not_null, **within_days** (≤ today+N), **overdue** (no value) |
+| completed_at | timestamptz | before, after, between, is_null, not_null |
 | estimate_minutes | int | lte, gte, is_null |
 
-Relative comparators evaluate against `CURRENT_DATE` at query time — this is
-what makes "this week" a live view instead of a rotting label (ADR-0007).
+Relative comparators evaluate against `now()` / `CURRENT_DATE` at query time —
+this is what makes "this week" a live view instead of a rotting label
+(ADR-0007).
 
 ## Compiler contract
 - Validate before compiling, schema-driven (one field→type→comparators
@@ -47,19 +47,19 @@ what makes "this week" a live view instead of a rotting label (ADR-0007).
 ```json
 { "op": "and", "children": [
   { "field": "status",   "cmp": "not_in",      "value": ["DONE","CANCELLED"] },
-  { "field": "due_date", "cmp": "within_days", "value": 7 } ] }
+  { "field": "due_time", "cmp": "within_days", "value": 7 } ] }
 ```
 ```json
 { "op": "or", "children": [
-  { "field": "kind",     "cmp": "eq",      "value": "CONTINUING" },
-  { "field": "due_date", "cmp": "overdue" } ] }
+  { "field": "priority", "cmp": "gte",     "value": 2 },
+  { "field": "due_time", "cmp": "overdue" } ] }
 ```
 
 ## Layout JSON (`saved_views.layout`, backend-opaque, size-limited)
 ```json
 { "columnVisibility": {"location": false},
-  "columnOrder": ["title","status","due_date","priority"],
-  "sorting": [{"id": "due_date", "desc": false}] }
+  "columnOrder": ["title","status","due_time","priority"],
+  "sorting": [{"id": "due_time", "desc": false}] }
 ```
 
 **Deferred:** link-based filtering, FTS comparator (Phase 5), view sharing.
