@@ -1,0 +1,14 @@
+# Gradle
+.gradle/
+build/
+
+# Generated sources — regenerated every build, never committed (ADR-0002/0003)
+src/generated/
+
+# IDE
+*.iml
+.idea/
+
+# Re-include the Gradle wrapper jar: the repo-root .gitignore excludes *.jar,
+# but the wrapper jar MUST be committed so ./gradlew works on a clean checkout.
+!gradle/wrapper/gradle-wrapper.jar
