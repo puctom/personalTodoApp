@@ -1,74 +1,45 @@
-import { Container, Loader, Table, Text, Title } from '@mantine/core';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
-import { useListTasks, type Task } from './api/generated/todoApi';
-
-const columnHelper = createColumnHelper<Task>();
-
-// Minimal column set for the Phase 1 skeleton; column visibility/order/sort and
-// saved layouts arrive in Phases 2-3.
-const columns = [
-  columnHelper.accessor('title', { header: 'Title' }),
-  columnHelper.accessor('status', { header: 'Status' }),
-  columnHelper.accessor('priority', { header: 'Priority' }),
-  columnHelper.accessor('dueTime', {
-    header: 'Due',
-    cell: (info) => {
-      const value = info.getValue();
-      return value ? new Date(value).toLocaleString() : '—';
-    },
-  }),
-];
+import { Button, Container, Group, Stack, Title } from '@mantine/core';
+import { useState } from 'react';
+import type { Task } from './api/generated/todoApi';
+import { QuickAddBar } from './components/QuickAddBar';
+import { TaskFormModal } from './components/TaskFormModal';
+import { TaskTable } from './components/TaskTable';
+import { TemplatesModal } from './components/TemplatesModal';
 
 export default function App() {
-  const { data, isLoading, isError } = useListTasks();
-  const tasks = data?.data ?? [];
+  const [formOpened, setFormOpened] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [templatesOpened, setTemplatesOpened] = useState(false);
 
-  const table = useReactTable({
-    data: tasks,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
+  function openNew() {
+    setEditing(null);
+    setFormOpened(true);
+  }
+
+  function openEdit(task: Task) {
+    setEditing(task);
+    setFormOpened(true);
+  }
 
   return (
-    <Container size="lg" py="xl">
-      <Title order={1} mb="md">
-        Tasks
-      </Title>
+    <Container size="xl" py="xl">
+      <Stack>
+        <Group justify="space-between">
+          <Title order={1}>Tasks</Title>
+          <Group>
+            <Button variant="default" onClick={() => setTemplatesOpened(true)}>
+              Manage presets
+            </Button>
+            <Button onClick={openNew}>New task</Button>
+          </Group>
+        </Group>
 
-      {isLoading && <Loader />}
-      {isError && <Text c="red">Failed to load tasks.</Text>}
+        <QuickAddBar />
+        <TaskTable onEdit={openEdit} />
+      </Stack>
 
-      {!isLoading && !isError && (
-        <Table striped highlightOnHover withTableBorder>
-          <Table.Thead>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <Table.Tr key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <Table.Th key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </Table.Th>
-                ))}
-              </Table.Tr>
-            ))}
-          </Table.Thead>
-          <Table.Tbody>
-            {table.getRowModel().rows.map((row) => (
-              <Table.Tr key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <Table.Td key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </Table.Td>
-                ))}
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      )}
+      <TaskFormModal opened={formOpened} onClose={() => setFormOpened(false)} task={editing} />
+      <TemplatesModal opened={templatesOpened} onClose={() => setTemplatesOpened(false)} />
     </Container>
   );
 }

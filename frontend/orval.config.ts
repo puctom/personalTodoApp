@@ -9,8 +9,11 @@ export default defineConfig({
       mode: 'single',
       target: 'src/api/generated/todoApi.ts',
       client: 'react-query',
-      httpClient: 'fetch',
       clean: true,
+      override: {
+        // Custom axios instance: throws on non-2xx and returns the body directly.
+        mutator: { path: 'src/api/mutator.ts', name: 'customAxios' },
+      },
     },
   },
 });

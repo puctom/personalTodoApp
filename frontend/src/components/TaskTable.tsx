@@ -1,0 +1,183 @@
+import { ActionIcon, Badge, Group, Loader, Menu, Stack, Switch, Table, Text } from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { notifications } from '@mantine/notifications';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type SortingState,
+} from '@tanstack/react-table';
+import { useState } from 'react';
+import {
+  getListTasksQueryKey,
+  TaskStatus,
+  useDeleteTask,
+  useListCategories,
+  useListProjects,
+  useListTasks,
+  useUpdateTask,
+  type Task,
+} from '../api/generated/todoApi';
+import { formatDateTime, taskToInput, URGENCY_META, urgencyOf } from '../lib/task';
+
+const columnHelper = createColumnHelper<Task>();
+
+export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
+  const qc = useQueryClient();
+  const { data, isLoading, isError } = useListTasks();
+  const tasks = data ?? [];
+  const categories = useListCategories().data ?? [];
+  const projects = useListProjects().data ?? [];
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const projName = new Map(projects.map((p) => [p.id, p.name]));
+
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const invalidate = () => qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+
+  function markDone(t: Task) {
+    updateTask.mutate(
+      { id: t.id, data: { ...taskToInput(t), status: TaskStatus.DONE } },
+      { onSuccess: () => { invalidate(); notifications.show({ message: 'Marked done' }); } },
+    );
+  }
+
+  function confirmDelete(t: Task) {
+    modals.openConfirmModal({
+      title: 'Delete task',
+      children: <Text size="sm">Delete “{t.title}”?</Text>,
+      labels: { confirm: 'Delete', cancel: 'Cancel' },
+      confirmProps: { color: 'red' },
+      onConfirm: () =>
+        deleteTask.mutate(
+          { id: t.id },
+          { onSuccess: () => { invalidate(); notifications.show({ message: 'Task deleted' }); } },
+        ),
+    });
+  }
+
+  const columns = [
+    columnHelper.accessor('title', { header: 'Title' }),
+    columnHelper.accessor('status', {
+      header: 'Status',
+      cell: (c) => <Badge variant="light">{c.getValue()}</Badge>,
+    }),
+    columnHelper.accessor('priority', { header: 'Priority' }),
+    columnHelper.display({
+      id: 'urgency',
+      header: 'Urgency',
+      cell: ({ row }) => {
+        const meta = URGENCY_META[urgencyOf(row.original.dueTime)];
+        return <Badge color={meta.color} variant="light">{meta.label}</Badge>;
+      },
+    }),
+    columnHelper.accessor('dueTime', { header: 'Due', cell: (c) => formatDateTime(c.getValue()) }),
+    columnHelper.accessor('categoryId', {
+      header: 'Category',
+      cell: (c) => (c.getValue() ? (catName.get(c.getValue()!) ?? '—') : '—'),
+    }),
+    columnHelper.accessor('projectId', {
+      header: 'Project',
+      cell: (c) => (c.getValue() ? (projName.get(c.getValue()!) ?? '—') : '—'),
+    }),
+    columnHelper.display({
+      id: 'actions',
+      header: '',
+      cell: ({ row }) => (
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <ActionIcon variant="subtle" aria-label="Actions">⋯</ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item onClick={() => onEdit(row.original)}>Edit</Menu.Item>
+            {row.original.status !== TaskStatus.DONE && (
+              <Menu.Item onClick={() => markDone(row.original)}>Mark done</Menu.Item>
+            )}
+            <Menu.Item color="red" onClick={() => confirmDelete(row.original)}>
+              Delete
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      ),
+    }),
+  ];
+
+  const [sorting, setSorting] = useState<SortingState>([{ id: 'dueTime', desc: false }]);
+  const table = useReactTable({
+    data: tasks,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  if (isLoading) return <Loader />;
+  if (isError) return <Text c="red">Failed to load tasks.</Text>;
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Text fw={600}>{tasks.length} tasks</Text>
+        <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
+          <Menu.Target>
+            <ActionIcon variant="default" aria-label="Columns">☰</ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>Columns</Menu.Label>
+            {table
+              .getAllLeafColumns()
+              .filter((col) => col.id !== 'actions')
+              .map((col) => (
+                <Menu.Item key={col.id}>
+                  <Switch
+                    size="xs"
+                    label={typeof col.columnDef.header === 'string' ? col.columnDef.header : col.id}
+                    checked={col.getIsVisible()}
+                    onChange={col.getToggleVisibilityHandler()}
+                  />
+                </Menu.Item>
+              ))}
+          </Menu.Dropdown>
+        </Menu>
+      </Group>
+
+      <Table striped highlightOnHover withTableBorder>
+        <Table.Thead>
+          {table.getHeaderGroups().map((hg) => (
+            <Table.Tr key={hg.id}>
+              {hg.headers.map((header) => {
+                const sortable = header.column.getCanSort() && header.column.id !== 'actions';
+                const sorted = header.column.getIsSorted();
+                return (
+                  <Table.Th
+                    key={header.id}
+                    onClick={sortable ? header.column.getToggleSortingHandler() : undefined}
+                    style={{ cursor: sortable ? 'pointer' : 'default', userSelect: 'none' }}
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                    {sorted === 'asc' ? ' ▲' : sorted === 'desc' ? ' ▼' : ''}
+                  </Table.Th>
+                );
+              })}
+            </Table.Tr>
+          ))}
+        </Table.Thead>
+        <Table.Tbody>
+          {table.getRowModel().rows.map((row) => (
+            <Table.Tr key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <Table.Td key={cell.id}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </Table.Td>
+              ))}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Stack>
+  );
+}
