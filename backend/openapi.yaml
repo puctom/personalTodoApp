@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Personal TODO API
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Contract-first API (ADR-0003). The backend generates Spring server
     interfaces from this file and the frontend generates a typed client +
@@ -23,8 +23,168 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Task"
+    post:
+      operationId: createTask
+      tags: [tasks]
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /api/tasks/{id}:
+    patch:
+      operationId: updateTask
+      tags: [tasks]
+      summary: Replace a task's editable fields
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteTask
+      tags: [tasks]
+      summary: Soft-delete a task
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /api/tasks/quick-add:
+    post:
+      operationId: quickAddTask
+      tags: [tasks]
+      summary: Create a task from a quick-add template (stamps due_time)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuickAddRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "404":
+          description: Template not found
+
+  /api/categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      responses:
+        "200":
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+    post:
+      operationId: createCategory
+      tags: [categories]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "409":
+          description: Name already exists
+
+  /api/projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      responses:
+        "200":
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      operationId: createProject
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "409":
+          description: Name already exists
+
+  /api/task-templates:
+    get:
+      operationId: listTaskTemplates
+      tags: [task-templates]
+      summary: List the current user's quick-add presets
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskTemplate"
 
 components:
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
   schemas:
     TaskStatus:
       type: string
@@ -58,8 +218,6 @@ components:
         priority:
           type: integer
           format: int32
-          minimum: 0
-          maximum: 3
         dueTime:
           type: string
           format: date-time
@@ -78,3 +236,132 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    TaskInput:
+      type: object
+      description: Full editable state of a task (PATCH replaces all of these).
+      required: [title, status, priority]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        descriptionMd:
+          type: string
+          maxLength: 20000
+        location:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3
+        dueTime:
+          type: string
+          format: date-time
+          nullable: true
+        estimateMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        projectId:
+          type: integer
+          format: int64
+          nullable: true
+
+    QuickAddRequest:
+      type: object
+      required: [templateId, title]
+      properties:
+        templateId:
+          type: integer
+          format: int64
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    Category:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    Project:
+      type: object
+      required: [id, name, archived]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        archived:
+          type: boolean
+
+    ProjectInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+
+    TaskTemplate:
+      type: object
+      required: [id, label, position]
+      properties:
+        id:
+          type: integer
+          format: int64
+        label:
+          type: string
+        dueOffsetDays:
+          type: integer
+          format: int32
+          nullable: true
+        defaultPriority:
+          type: integer
+          format: int32
+          nullable: true
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        projectId:
+          type: integer
+          format: int64
+          nullable: true
+        position:
+          type: integer
+          format: int32
