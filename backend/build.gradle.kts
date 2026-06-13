@@ -92,7 +92,7 @@ openApiGenerate {
             "interfaceOnly" to "true",
             "useTags" to "true",
             "openApiNullable" to "false",
-            "useBeanValidation" to "false",
+            "useBeanValidation" to "true",
             "documentationProvider" to "none",
         ),
     )

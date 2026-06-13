@@ -2,7 +2,9 @@ package app.todo.task;
 
 import app.todo.api.TasksApi;
 import app.todo.api.model.Task;
+import app.todo.api.model.TaskInput;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,5 +21,21 @@ public class TaskController implements TasksApi {
   @Override
   public ResponseEntity<List<Task>> listTasks() {
     return ResponseEntity.ok(taskService.listActiveTasks());
+  }
+
+  @Override
+  public ResponseEntity<Task> createTask(TaskInput taskInput) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(taskService.create(taskInput));
+  }
+
+  @Override
+  public ResponseEntity<Task> updateTask(Long id, TaskInput taskInput) {
+    return ResponseEntity.ok(taskService.update(id, taskInput));
+  }
+
+  @Override
+  public ResponseEntity<Void> deleteTask(Long id) {
+    taskService.softDelete(id);
+    return ResponseEntity.noContent().build();
   }
 }
