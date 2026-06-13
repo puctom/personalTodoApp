@@ -1,6 +1,12 @@
 spring:
   application:
     name: todo-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/todo}
+    username: ${DB_USER:todo}
+    password: ${DB_PASSWORD:todo}
+  flyway:
+    enabled: true
 
 server:
   port: 8080
