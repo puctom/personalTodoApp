@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vite/
+*.local
+
+# Generated API client — regenerated from ../backend/openapi.yaml (ADR-0003)
+src/api/generated/
