@@ -1,0 +1,25 @@
+# Local development dependencies (ADR-0001). For now just Postgres; the backend
+# and frontend run from Gradle / Vite against it. The full nginx + app-image
+# production stack arrives in Phase 4.
+services:
+  postgres:
+    image: postgres:16
+    container_name: todo-postgres-dev
+    environment:
+      POSTGRES_DB: todo
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: todo
+    ports:
+      # Host 5433 -> container 5432, to avoid clashing with a native Postgres
+      # that may already own 5432 on the dev machine.
+      - "5433:5432"
+    volumes:
+      - todo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todo -d todo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  todo_pgdata:
