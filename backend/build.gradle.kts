@@ -26,6 +26,7 @@ plugins {
     java
     id("org.springframework.boot") version "3.4.1"
     id("io.spring.dependency-management") version "1.1.7"
+    id("org.openapi.generator") version "7.10.0"
 }
 
 // Keep the runtime jOOQ in lockstep with the codegen version on the buildscript
@@ -48,6 +49,8 @@ repositories {
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
+    // jakarta.validation API: generated DTOs carry @NotNull on required fields.
+    implementation("org.springframework.boot:spring-boot-starter-validation")
 
     // jOOQ starter brings jOOQ + a JDBC DataSource (HikariCP); Flyway runs the
     // migrations at startup. jOOQ codegen itself is on the buildscript classpath.
@@ -57,10 +60,42 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // Integration tests against a real Postgres (ADR-0002, no DB mocks).
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.testcontainers:postgresql")
 }
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// --- Contract-first API codegen (ADR-0003) -------------------------------------
+// Generate Spring server interfaces + DTOs from openapi.yaml (interface-only;
+// controllers implement them). Output is gitignored under build/ and added to
+// the main sources, so the contract and the code can never drift.
+val openApiOutputDir = layout.buildDirectory.dir("generated-src/openapi")
+
+openApiGenerate {
+    generatorName.set("spring")
+    inputSpec.set("$projectDir/openapi.yaml")
+    outputDir.set(openApiOutputDir.get().asFile.absolutePath)
+    apiPackage.set("app.todo.api")
+    modelPackage.set("app.todo.api.model")
+    generateApiTests.set(false)
+    generateModelTests.set(false)
+    generateApiDocumentation.set(false)
+    generateModelDocumentation.set(false)
+    configOptions.set(
+        mapOf(
+            "useSpringBoot3" to "true",
+            "interfaceOnly" to "true",
+            "useTags" to "true",
+            "openApiNullable" to "false",
+            "useBeanValidation" to "false",
+            "documentationProvider" to "none",
+        ),
+    )
 }
 
 // --- jOOQ code generation from the live Flyway schema (ADR-0002) ---------------
@@ -72,6 +107,7 @@ val jooqOutputDir = layout.buildDirectory.dir("generated-src/jooq")
 
 sourceSets.named("main") {
     java.srcDir(jooqOutputDir)
+    java.srcDir(openApiOutputDir.map { it.dir("src/main/java") })
 }
 
 tasks.register("generateJooq") {
@@ -131,5 +167,5 @@ tasks.register("generateJooq") {
 }
 
 tasks.named("compileJava") {
-    dependsOn("generateJooq")
+    dependsOn("generateJooq", "openApiGenerate")
 }

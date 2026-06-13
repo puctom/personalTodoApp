@@ -1,0 +1,80 @@
+openapi: 3.0.3
+info:
+  title: Personal TODO API
+  version: 0.1.0
+  description: >
+    Contract-first API (ADR-0003). The backend generates Spring server
+    interfaces from this file and the frontend generates a typed client +
+    TanStack Query hooks. /healthz is an infrastructure liveness probe
+    (ADR-0006) and is intentionally not part of this contract.
+
+paths:
+  /api/tasks:
+    get:
+      operationId: listTasks
+      tags: [tasks]
+      summary: List the current user's active (non-deleted) tasks
+      responses:
+        "200":
+          description: Active tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+
+components:
+  schemas:
+    TaskStatus:
+      type: string
+      enum: [INBOX, TODO, IN_PROGRESS, DONE, CANCELLED]
+
+    Task:
+      type: object
+      required: [id, title, descriptionMd, status, priority, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        projectId:
+          type: integer
+          format: int64
+          nullable: true
+        title:
+          type: string
+        descriptionMd:
+          type: string
+          description: Raw Markdown; rendered sanitized on the frontend.
+        location:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3
+        dueTime:
+          type: string
+          format: date-time
+          nullable: true
+        estimateMinutes:
+          type: integer
+          format: int32
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
