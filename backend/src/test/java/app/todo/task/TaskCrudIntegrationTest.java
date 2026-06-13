@@ -11,9 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import app.todo.api.model.CategoryInput;
 import app.todo.api.model.ProjectInput;
-import app.todo.api.model.QuickAddRequest;
 import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskStatus;
+import app.todo.api.model.TaskTemplateInput;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,41 +109,6 @@ class TaskCrudIntegrationTest {
   }
 
   @Test
-  void quickAddStampsDueTimeFromTemplate() throws Exception {
-    // The seeded "Urgent" template has dueOffsetDays=2, defaultPriority=2.
-    MvcResult templates =
-        mvc.perform(get("/api/task-templates")).andExpect(status().isOk()).andReturn();
-    long urgentId = -1;
-    var arr = om.readTree(templates.getResponse().getContentAsString());
-    for (var node : arr) {
-      if ("Urgent".equals(node.get("label").asText())) {
-        urgentId = node.get("id").asLong();
-      }
-    }
-    org.assertj.core.api.Assertions.assertThat(urgentId).isPositive();
-
-    mvc.perform(
-            post("/api/tasks/quick-add")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    om.writeValueAsString(
-                        new QuickAddRequest().templateId(urgentId).title("Urgent thing"))))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.title").value("Urgent thing"))
-        .andExpect(jsonPath("$.priority").value(2))
-        .andExpect(jsonPath("$.dueTime").value(notNullValue()));
-  }
-
-  @Test
-  void quickAddUnknownTemplateReturns404() throws Exception {
-    mvc.perform(
-            post("/api/tasks/quick-add")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(om.writeValueAsString(new QuickAddRequest().templateId(999999L).title("x"))))
-        .andExpect(status().isNotFound());
-  }
-
-  @Test
   void createCategoryThenDuplicateConflicts() throws Exception {
     mvc.perform(
             post("/api/categories")
@@ -176,5 +141,49 @@ class TaskCrudIntegrationTest {
     mvc.perform(get("/api/task-templates"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(3)));
+  }
+
+  @Test
+  void templateCrudRoundTrip() throws Exception {
+    MvcResult created =
+        mvc.perform(
+                post("/api/task-templates")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        om.writeValueAsString(
+                            new TaskTemplateInput()
+                                .label("Someday")
+                                .dueOffsetDays(30)
+                                .defaultPriority(0)
+                                .position(9))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.label").value("Someday"))
+            .andExpect(jsonPath("$.dueOffsetDays").value(30))
+            .andReturn();
+    long id = om.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+    mvc.perform(
+            patch("/api/task-templates/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    om.writeValueAsString(
+                        new TaskTemplateInput().label("Someday maybe").dueOffsetDays(60).position(9))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.label").value("Someday maybe"))
+        .andExpect(jsonPath("$.dueOffsetDays").value(60));
+
+    mvc.perform(delete("/api/task-templates/" + id)).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/task-templates/" + id)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void duplicateTemplateLabelConflicts() throws Exception {
+    // "These days" is seeded by V2; recreating the same label must 409.
+    mvc.perform(
+            post("/api/task-templates")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    om.writeValueAsString(new TaskTemplateInput().label("These days").position(0))))
+        .andExpect(status().isConflict());
   }
 }

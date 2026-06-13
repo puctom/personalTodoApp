@@ -1,13 +1,11 @@
 package app.todo.task;
 
 import static app.todo.db.Tables.TASKS;
-import static app.todo.db.Tables.TASK_TEMPLATES;
 
 import app.todo.api.model.Task;
 import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskStatus;
 import app.todo.common.NotFoundException;
-import app.todo.db.tables.records.TaskTemplatesRecord;
 import app.todo.db.tables.records.TasksRecord;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -88,32 +86,6 @@ public class TaskService {
     if (n == 0) {
       throw new NotFoundException("Task " + id + " not found");
     }
-  }
-
-  public Task quickAdd(long templateId, String title) {
-    TaskTemplatesRecord t =
-        dsl.selectFrom(TASK_TEMPLATES)
-            .where(TASK_TEMPLATES.ID.eq(templateId))
-            .and(TASK_TEMPLATES.USER_ID.eq(DEV_USER_ID))
-            .fetchOne();
-    if (t == null) {
-      throw new NotFoundException("Template " + templateId + " not found");
-    }
-    OffsetDateTime now = OffsetDateTime.now();
-    TasksRecord r = dsl.newRecord(TASKS);
-    r.setUserId(DEV_USER_ID);
-    r.setTitle(title);
-    r.setStatus(app.todo.db.enums.TaskStatus.INBOX);
-    r.setPriority(t.getDefaultPriority() != null ? t.getDefaultPriority() : (short) 1);
-    if (t.getDueOffsetDays() != null) {
-      r.setDueTime(now.plusDays(t.getDueOffsetDays()));
-    }
-    r.setCategoryId(t.getCategoryId());
-    r.setProjectId(t.getProjectId());
-    r.setUpdatedAt(now);
-    r.store();
-    r.refresh();
-    return toDto(r);
   }
 
   private static void applyInput(TasksRecord r, TaskInput in) {

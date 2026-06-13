@@ -75,27 +75,6 @@ paths:
         "404":
           description: Not found
 
-  /api/tasks/quick-add:
-    post:
-      operationId: quickAddTask
-      tags: [tasks]
-      summary: Create a task from a quick-add template (stamps due_time)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/QuickAddRequest"
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-        "404":
-          description: Template not found
-
   /api/categories:
     get:
       operationId: listCategories
@@ -174,6 +153,60 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/TaskTemplate"
+    post:
+      operationId: createTaskTemplate
+      tags: [task-templates]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskTemplateInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskTemplate"
+        "409":
+          description: Label already exists
+
+  /api/task-templates/{id}:
+    patch:
+      operationId: updateTaskTemplate
+      tags: [task-templates]
+      summary: Replace a template's editable fields
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskTemplateInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskTemplate"
+        "404":
+          description: Not found
+        "409":
+          description: Label already exists
+    delete:
+      operationId: deleteTaskTemplate
+      tags: [task-templates]
+      summary: Delete a template (does not affect tasks already created from it)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
 
 components:
   parameters:
@@ -277,18 +310,6 @@ components:
           format: int64
           nullable: true
 
-    QuickAddRequest:
-      type: object
-      required: [templateId, title]
-      properties:
-        templateId:
-          type: integer
-          format: int64
-        title:
-          type: string
-          minLength: 1
-          maxLength: 500
-
     Category:
       type: object
       required: [id, name]
@@ -353,6 +374,37 @@ components:
         defaultPriority:
           type: integer
           format: int32
+          nullable: true
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        projectId:
+          type: integer
+          format: int64
+          nullable: true
+        position:
+          type: integer
+          format: int32
+
+    TaskTemplateInput:
+      type: object
+      description: Full editable state of a quick-add preset (PATCH replaces all).
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        dueOffsetDays:
+          type: integer
+          format: int32
+          nullable: true
+        defaultPriority:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3
           nullable: true
         categoryId:
           type: integer
