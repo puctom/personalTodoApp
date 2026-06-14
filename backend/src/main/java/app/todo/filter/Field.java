@@ -29,6 +29,7 @@ public enum Field {
   DESCRIPTION("description", EnumSet.of(CONTAINS)),
   LOCATION("location", EnumSet.of(CONTAINS, IS_NULL)),
   DUE_TIME("due_time", EnumSet.of(BEFORE, AFTER, BETWEEN, IS_NULL, NOT_NULL, WITHIN_DAYS, OVERDUE)),
+  SCHEDULED_AT("scheduled_at", EnumSet.of(BEFORE, AFTER, BETWEEN, IS_NULL, NOT_NULL, WITHIN_DAYS)),
   COMPLETED_AT("completed_at", EnumSet.of(BEFORE, AFTER, BETWEEN, IS_NULL, NOT_NULL)),
   ESTIMATE_MINUTES("estimate_minutes", EnumSet.of(LTE, GTE, IS_NULL)),
   // Full-text search over title + description (ADR-0008); compiles to the

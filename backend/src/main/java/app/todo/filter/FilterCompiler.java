@@ -52,6 +52,7 @@ public final class FilterCompiler {
       case DESCRIPTION -> textCond(TASKS.DESCRIPTION_MD, cmp, v);
       case LOCATION -> textCond(TASKS.LOCATION, cmp, v);
       case DUE_TIME -> timestampCond(TASKS.DUE_TIME, cmp, v);
+      case SCHEDULED_AT -> timestampCond(TASKS.SCHEDULED_AT, cmp, v);
       case COMPLETED_AT -> timestampCond(TASKS.COMPLETED_AT, cmp, v);
       case ESTIMATE_MINUTES -> intCond(TASKS.ESTIMATE_MINUTES, cmp, v);
       case SEARCH -> searchCond(cmp, v);

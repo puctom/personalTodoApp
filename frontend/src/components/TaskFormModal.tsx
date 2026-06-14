@@ -20,6 +20,7 @@ import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
 import { MarkdownEditor } from './MarkdownEditor';
 import { TaskLinksSection } from './TaskLinksSection';
+import { googleCalendarUrl } from '../lib/task';
 
 interface Props {
   opened: boolean;
@@ -43,6 +44,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   const [status, setStatus] = useState<TaskStatus>(TaskStatus.INBOX);
   const [priority, setPriority] = useState<number>(1);
   const [dueTime, setDueTime] = useState<Date | null>(null);
+  const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [estimateMinutes, setEstimateMinutes] = useState<number | string>('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
@@ -56,6 +58,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     setStatus(task?.status ?? TaskStatus.INBOX);
     setPriority(task?.priority ?? 1);
     setDueTime(task?.dueTime ? new Date(task.dueTime) : null);
+    setScheduledAt(task?.scheduledAt ? new Date(task.scheduledAt) : null);
     setEstimateMinutes(task?.estimateMinutes ?? '');
     setCategoryId(task?.categoryId ?? null);
     setProjectId(task?.projectId ?? null);
@@ -83,6 +86,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
       status,
       priority,
       dueTime: dueTime ? dueTime.toISOString() : null,
+      scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
       estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
       categoryId,
       projectId,
@@ -135,6 +139,13 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
             onChange={setDueTime}
             placeholder="No deadline"
           />
+          <DateTimePicker
+            label="Scheduled"
+            clearable
+            value={scheduledAt}
+            onChange={setScheduledAt}
+            placeholder="Not scheduled"
+          />
           <NumberInput
             label="Estimate (min)"
             value={estimateMinutes}
@@ -166,13 +177,32 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
         />
         <MarkdownEditor label="Description" value={descriptionMd} onChange={setDescriptionMd} />
         {task && <TaskLinksSection taskId={task.id} />}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            Cancel
+        <Group justify="space-between">
+          <Button
+            variant="subtle"
+            disabled={!title.trim()}
+            component="a"
+            href={googleCalendarUrl({
+              title: title.trim(),
+              descriptionMd,
+              location: location.trim() || null,
+              dueTime: dueTime ? dueTime.toISOString() : null,
+              scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
+              estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Google Calendar
           </Button>
-          <Button onClick={handleSubmit} loading={saving} disabled={!title.trim()}>
-            {task ? 'Save' : 'Create'}
-          </Button>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={handleSubmit} loading={saving} disabled={!title.trim()}>
+              {task ? 'Save' : 'Create'}
+            </Button>
+          </Group>
         </Group>
       </Stack>
     </Modal>

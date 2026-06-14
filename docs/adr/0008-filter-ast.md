@@ -24,6 +24,7 @@ CondNode := { "field": Field, "cmp": Cmp, "value": Value }
 | title, description | text | contains (ILIKE, escaped), eq (title only) |
 | location | text | contains, is_null |
 | due_time | timestamptz | before, after, between, is_null, not_null, **within_days** (≤ today+N), **overdue** (no value) |
+| scheduled_at | timestamptz | before, after, between, is_null, not_null, within_days (ADR-0009) |
 | completed_at | timestamptz | before, after, between, is_null, not_null |
 | estimate_minutes | int | lte, gte, is_null |
 | search | full-text | **matches** (Phase 5) |
