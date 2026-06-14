@@ -8,26 +8,34 @@ import {
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
+  type OnChangeFn,
   type SortingState,
+  type VisibilityState,
 } from '@tanstack/react-table';
-import { useState } from 'react';
+import { invalidateTasks, useFilteredTasks } from '../api/hooks';
 import {
-  getListTasksQueryKey,
   TaskStatus,
   useDeleteTask,
   useListCategories,
   useListProjects,
-  useListTasks,
   useUpdateTask,
   type Task,
 } from '../api/generated/todoApi';
-import { formatDateTime, taskToInput, URGENCY_META, urgencyOf } from '../lib/task';
+import type { FilterAst } from '../lib/filterAst';
+import { formatDateTime, taskToInput, URGENCY_META, urgencyOf, type ViewLayout } from '../lib/task';
 
 const columnHelper = createColumnHelper<Task>();
 
-export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
+interface Props {
+  filter: FilterAst | null;
+  layout: ViewLayout;
+  onLayoutChange: (layout: ViewLayout) => void;
+  onEdit: (task: Task) => void;
+}
+
+export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
   const qc = useQueryClient();
-  const { data, isLoading, isError } = useListTasks();
+  const { data, isLoading, isError } = useFilteredTasks(filter);
   const tasks = data ?? [];
   const categories = useListCategories().data ?? [];
   const projects = useListProjects().data ?? [];
@@ -36,12 +44,11 @@ export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
-  const invalidate = () => qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
 
   function markDone(t: Task) {
     updateTask.mutate(
       { id: t.id, data: { ...taskToInput(t), status: TaskStatus.DONE } },
-      { onSuccess: () => { invalidate(); notifications.show({ message: 'Marked done' }); } },
+      { onSuccess: () => { invalidateTasks(qc); notifications.show({ message: 'Marked done' }); } },
     );
   }
 
@@ -54,7 +61,7 @@ export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
       onConfirm: () =>
         deleteTask.mutate(
           { id: t.id },
-          { onSuccess: () => { invalidate(); notifications.show({ message: 'Task deleted' }); } },
+          { onSuccess: () => { invalidateTasks(qc); notifications.show({ message: 'Task deleted' }); } },
         ),
     });
   }
@@ -105,12 +112,25 @@ export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
     }),
   ];
 
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'dueTime', desc: false }]);
+  const sorting = layout.sorting ?? [];
+  const columnVisibility = layout.columnVisibility ?? {};
+  const onSortingChange: OnChangeFn<SortingState> = (updater) =>
+    onLayoutChange({
+      ...layout,
+      sorting: typeof updater === 'function' ? updater(sorting) : updater,
+    });
+  const onColumnVisibilityChange: OnChangeFn<VisibilityState> = (updater) =>
+    onLayoutChange({
+      ...layout,
+      columnVisibility: typeof updater === 'function' ? updater(columnVisibility) : updater,
+    });
+
   const table = useReactTable({
     data: tasks,
     columns,
-    state: { sorting },
-    onSortingChange: setSorting,
+    state: { sorting, columnVisibility },
+    onSortingChange,
+    onColumnVisibilityChange,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
@@ -119,9 +139,9 @@ export function TaskTable({ onEdit }: { onEdit: (task: Task) => void }) {
   if (isError) return <Text c="red">Failed to load tasks.</Text>;
 
   return (
-    <Stack>
+    <Stack gap="xs">
       <Group justify="space-between">
-        <Text fw={600}>{tasks.length} tasks</Text>
+        <Text size="sm" c="dimmed">{tasks.length} tasks</Text>
         <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
           <Menu.Target>
             <ActionIcon variant="default" aria-label="Columns">☰</ActionIcon>
