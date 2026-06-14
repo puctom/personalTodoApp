@@ -41,6 +41,29 @@ paths:
               schema:
                 $ref: "#/components/schemas/Task"
 
+  /api/tasks/query:
+    post:
+      operationId: queryTasks
+      tags: [tasks]
+      summary: List active tasks matching a filter AST (ADR-0008)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskQuery"
+      responses:
+        "200":
+          description: Matching tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "400":
+          description: Invalid filter AST
+
   /api/tasks/{id}:
     patch:
       operationId: updateTask
@@ -222,6 +245,19 @@ components:
     TaskStatus:
       type: string
       enum: [INBOX, TODO, IN_PROGRESS, DONE, CANCELLED]
+
+    TaskQuery:
+      type: object
+      description: >
+        Filter for listing tasks. `filter` is a JSON filter AST (ADR-0008),
+        validated and compiled to SQL on the backend. Null/omitted = all active
+        tasks. Kept free-form here on purpose — the AST is recursive and is
+        parsed/validated by hand, not by generated DTOs.
+      properties:
+        filter:
+          type: object
+          nullable: true
+          additionalProperties: true
 
     Task:
       type: object

@@ -7,8 +7,12 @@ import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskStatus;
 import app.todo.common.NotFoundException;
 import app.todo.db.tables.records.TasksRecord;
+import app.todo.filter.FilterCompiler;
+import app.todo.filter.FilterParser;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 
@@ -26,10 +30,23 @@ public class TaskService {
   }
 
   public List<Task> listActiveTasks() {
+    return query(null);
+  }
+
+  /**
+   * Lists active tasks matching an optional filter AST (ADR-0008). The user +
+   * soft-delete scope is conjoined OUTSIDE the compiled filter so a filter can
+   * never widen scope.
+   */
+  public List<Task> query(JsonNode filter) {
+    Condition scope = TASKS.USER_ID.eq(DEV_USER_ID).and(TASKS.DELETED_AT.isNull());
+    Condition where =
+        (filter == null || filter.isNull())
+            ? scope
+            : scope.and(FilterCompiler.compile(FilterParser.parse(filter)));
     return dsl
         .selectFrom(TASKS)
-        .where(TASKS.USER_ID.eq(DEV_USER_ID))
-        .and(TASKS.DELETED_AT.isNull())
+        .where(where)
         .orderBy(TASKS.DUE_TIME.asc().nullsLast(), TASKS.ID.asc())
         .fetch()
         .map(TaskService::toDto);

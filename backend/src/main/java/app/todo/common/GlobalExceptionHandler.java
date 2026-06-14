@@ -1,5 +1,6 @@
 package app.todo.common;
 
+import app.todo.filter.FilterValidationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -24,5 +25,10 @@ public class GlobalExceptionHandler {
     // e.g. UNIQUE(user_id, name) on categories/projects.
     return ProblemDetail.forStatusAndDetail(
         HttpStatus.CONFLICT, "Resource already exists or violates a constraint");
+  }
+
+  @ExceptionHandler(FilterValidationException.class)
+  ProblemDetail handleFilter(FilterValidationException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
   }
 }
