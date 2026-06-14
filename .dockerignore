@@ -1,0 +1,7 @@
+# Applies to the frontend image build (context = repo root). Keep deploy/ (nginx
+# config) and backend/openapi.yaml; drop everything heavy/regenerated.
+.git/
+**/node_modules/
+**/dist/
+**/build/
+*.md

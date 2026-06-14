@@ -72,6 +72,10 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
 }
 
+// Ship only the executable boot jar; disabling the plain jar lets the Docker
+// image COPY build/libs/*.jar unambiguously.
+tasks.named("jar") { enabled = false }
+
 tasks.withType<Test> {
     useJUnitPlatform()
     // Let Mockito/ByteBuddy attach its agent in-process instead of spawning an
