@@ -104,6 +104,16 @@ class FilterQueryIntegrationTest {
   }
 
   @Test
+  void fullTextSearchIsStemmed() throws Exception {
+    createTask("Refactor the payment gateway");
+    createTask("Take the dog for a walk");
+    // 'payments' stems to 'payment' — FTS matches, unlike a literal ILIKE contains.
+    List<String> titles = queryTitles("{'field':'search','cmp':'matches','value':'payments'}");
+    assertThat(titles).contains("Refactor the payment gateway");
+    assertThat(titles).doesNotContain("Take the dog for a walk");
+  }
+
+  @Test
   void invalidFilterReturns400() throws Exception {
     mvc.perform(
             post("/api/tasks/query")

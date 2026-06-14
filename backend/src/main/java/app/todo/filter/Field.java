@@ -9,6 +9,7 @@ import static app.todo.filter.Cmp.GTE;
 import static app.todo.filter.Cmp.IN;
 import static app.todo.filter.Cmp.IS_NULL;
 import static app.todo.filter.Cmp.LTE;
+import static app.todo.filter.Cmp.MATCHES;
 import static app.todo.filter.Cmp.NEQ;
 import static app.todo.filter.Cmp.NOT_IN;
 import static app.todo.filter.Cmp.NOT_NULL;
@@ -29,7 +30,10 @@ public enum Field {
   LOCATION("location", EnumSet.of(CONTAINS, IS_NULL)),
   DUE_TIME("due_time", EnumSet.of(BEFORE, AFTER, BETWEEN, IS_NULL, NOT_NULL, WITHIN_DAYS, OVERDUE)),
   COMPLETED_AT("completed_at", EnumSet.of(BEFORE, AFTER, BETWEEN, IS_NULL, NOT_NULL)),
-  ESTIMATE_MINUTES("estimate_minutes", EnumSet.of(LTE, GTE, IS_NULL));
+  ESTIMATE_MINUTES("estimate_minutes", EnumSet.of(LTE, GTE, IS_NULL)),
+  // Full-text search over title + description (ADR-0008); compiles to the
+  // generated search_vec @@ websearch_to_tsquery(...).
+  SEARCH("search", EnumSet.of(MATCHES));
 
   private final String wire;
   private final Set<Cmp> allowed;

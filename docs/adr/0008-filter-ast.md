@@ -26,10 +26,20 @@ CondNode := { "field": Field, "cmp": Cmp, "value": Value }
 | due_time | timestamptz | before, after, between, is_null, not_null, **within_days** (≤ today+N), **overdue** (no value) |
 | completed_at | timestamptz | before, after, between, is_null, not_null |
 | estimate_minutes | int | lte, gte, is_null |
+| search | full-text | **matches** (Phase 5) |
 
 Relative comparators evaluate against `now()` / `CURRENT_DATE` at query time —
 this is what makes "this week" a live view instead of a rotting label
 (ADR-0007).
+
+`search` is a synthetic field, not a column: `matches` compiles to
+`search_vec @@ websearch_to_tsquery('english', :q)`, where `search_vec` is a
+STORED generated `tsvector` over `title || ' ' || description_md` with a GIN
+index (Flyway `V3`). It is stemmed and language-aware — `payments` matches
+`payment` — unlike `title/description contains`, which is a literal escaped
+ILIKE. `websearch_to_tsquery` accepts user-facing syntax (quoted phrases, `or`,
+leading `-`) and never errors on malformed input; the query text is bound, the
+regconfig + operator are static SQL (hard rule 4).
 
 ## Compiler contract
 - Validate before compiling, schema-driven (one field→type→comparators
@@ -62,4 +72,4 @@ this is what makes "this week" a live view instead of a rotting label
   "sorting": [{"id": "due_time", "desc": false}] }
 ```
 
-**Deferred:** link-based filtering, FTS comparator (Phase 5), view sharing.
+**Deferred:** link-based filtering, view sharing.

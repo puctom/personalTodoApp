@@ -75,6 +75,12 @@ class FilterCompilerTest {
   }
 
   @Test
+  void searchMatchesRendersTsquery() throws Exception {
+    String sql = sql("{'field':'search','cmp':'matches','value':'report'}");
+    assertThat(sql).contains("@@").contains("websearch_to_tsquery").contains("report");
+  }
+
+  @Test
   void andOrNotNesting() throws Exception {
     String sql =
         sql(

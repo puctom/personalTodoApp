@@ -15,7 +15,8 @@ public enum Cmp {
   AFTER("after"),
   BETWEEN("between"),
   WITHIN_DAYS("within_days"),
-  OVERDUE("overdue");
+  OVERDUE("overdue"),
+  MATCHES("matches");
 
   private final String wire;
 
