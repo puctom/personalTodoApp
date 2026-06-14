@@ -1,0 +1,10 @@
+# Runtime image only needs the prebuilt boot jar (build/libs).
+.gradle/
+build/classes/
+build/generated-src/
+build/resources/
+build/tmp/
+build/reports/
+build/test-results/
+src/
+.git/
