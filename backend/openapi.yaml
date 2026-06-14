@@ -98,6 +98,69 @@ paths:
         "404":
           description: Not found
 
+  /api/tasks/{id}/links:
+    get:
+      operationId: listTaskLinks
+      tags: [tasks]
+      summary: List tasks linked to this task (symmetric relates-to)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Linked tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "404":
+          description: Task not found
+    post:
+      operationId: createTaskLink
+      tags: [tasks]
+      summary: Link this task to another (symmetric; order-independent)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskLinkInput"
+      responses:
+        "201":
+          description: Linked; returns the other task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          description: Cannot link a task to itself
+        "404":
+          description: One of the tasks was not found
+        "409":
+          description: Tasks are already linked
+
+  /api/tasks/{id}/links/{otherId}:
+    delete:
+      operationId: deleteTaskLink
+      tags: [tasks]
+      summary: Remove the link between two tasks
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - name: otherId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Unlinked
+        "404":
+          description: Link not found
+
   /api/categories:
     get:
       operationId: listCategories
@@ -417,6 +480,15 @@ components:
           type: integer
           format: int64
           nullable: true
+
+    TaskLinkInput:
+      type: object
+      required: [otherTaskId]
+      properties:
+        otherTaskId:
+          type: integer
+          format: int64
+          description: The id of the other task to link to this one.
 
     SavedView:
       type: object

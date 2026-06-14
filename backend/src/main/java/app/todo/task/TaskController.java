@@ -3,6 +3,7 @@ package app.todo.task;
 import app.todo.api.TasksApi;
 import app.todo.api.model.Task;
 import app.todo.api.model.TaskInput;
+import app.todo.api.model.TaskLinkInput;
 import app.todo.api.model.TaskQuery;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,10 +17,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class TaskController implements TasksApi {
 
   private final TaskService taskService;
+  private final TaskLinkService taskLinkService;
   private final ObjectMapper objectMapper;
 
-  public TaskController(TaskService taskService, ObjectMapper objectMapper) {
+  public TaskController(
+      TaskService taskService, TaskLinkService taskLinkService, ObjectMapper objectMapper) {
     this.taskService = taskService;
+    this.taskLinkService = taskLinkService;
     this.objectMapper = objectMapper;
   }
 
@@ -50,6 +54,23 @@ public class TaskController implements TasksApi {
   @Override
   public ResponseEntity<Void> deleteTask(Long id) {
     taskService.softDelete(id);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<List<Task>> listTaskLinks(Long id) {
+    return ResponseEntity.ok(taskLinkService.list(id));
+  }
+
+  @Override
+  public ResponseEntity<Task> createTaskLink(Long id, TaskLinkInput taskLinkInput) {
+    Task other = taskLinkService.link(id, taskLinkInput.getOtherTaskId());
+    return ResponseEntity.status(HttpStatus.CREATED).body(other);
+  }
+
+  @Override
+  public ResponseEntity<Void> deleteTaskLink(Long id, Long otherId) {
+    taskLinkService.unlink(id, otherId);
     return ResponseEntity.noContent().build();
   }
 }

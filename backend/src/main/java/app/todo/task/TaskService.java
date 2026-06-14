@@ -118,7 +118,7 @@ public class TaskService {
     r.setProjectId(in.getProjectId());
   }
 
-  private static Task toDto(TasksRecord r) {
+  static Task toDto(TasksRecord r) {
     return new Task()
         .id(r.getId())
         .categoryId(r.getCategoryId())
