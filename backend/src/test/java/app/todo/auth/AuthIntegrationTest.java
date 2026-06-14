@@ -89,6 +89,21 @@ class AuthIntegrationTest {
   }
 
   @Test
+  void loginIsCsrfExempt() throws Exception {
+    // No .with(csrf()) — login is exempt so it works as a bare POST.
+    mvc.perform(
+            post("/api/auth/login")
+                .with(
+                    r -> {
+                      r.setRemoteAddr("10.0.0.4");
+                      return r;
+                    })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"dev\",\"password\":\"secret\"}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void loginIsRateLimited() throws Exception {
     for (int i = 0; i < 10; i++) {
       login("10.0.0.3", "dev", "wrong").andExpect(status().isUnauthorized());

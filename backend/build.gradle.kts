@@ -74,6 +74,10 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Let Mockito/ByteBuddy attach its agent in-process instead of spawning an
+    // external attach process (which local antivirus can block → MockMaker init
+    // failure). Harmless on CI.
+    jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
 }
 
 // --- Contract-first API codegen (ADR-0003) -------------------------------------

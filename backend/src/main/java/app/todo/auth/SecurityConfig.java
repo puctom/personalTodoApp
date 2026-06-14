@@ -32,7 +32,13 @@ public class SecurityConfig {
     http.csrf(
             csrf ->
                 csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                    .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                    .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                    // CSRF guards state-changing requests only. Login/logout
+                    // establish the session (SameSite=Lax + rate-limit cover them),
+                    // and /api/tasks/query is a read (POST only to carry a JSON
+                    // body). Genuine mutations keep CSRF protection.
+                    .ignoringRequestMatchers(
+                        "/api/auth/login", "/api/auth/logout", "/api/tasks/query"))
         .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
         // Our own session cookie is the source of truth; no servlet HttpSession.
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
