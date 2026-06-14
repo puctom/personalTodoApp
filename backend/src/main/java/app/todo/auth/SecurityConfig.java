@@ -10,10 +10,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -29,17 +27,13 @@ public class SecurityConfig {
   SecurityFilterChain filterChain(HttpSecurity http, SessionService sessionService)
       throws Exception {
     SessionAuthFilter sessionAuthFilter = new SessionAuthFilter(sessionService);
-    http.csrf(
-            csrf ->
-                csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                    .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-                    // CSRF guards state-changing requests only. Login/logout
-                    // establish the session (SameSite=Lax + rate-limit cover them),
-                    // and /api/tasks/query is a read (POST only to carry a JSON
-                    // body). Genuine mutations keep CSRF protection.
-                    .ignoringRequestMatchers(
-                        "/api/auth/login", "/api/auth/logout", "/api/tasks/query"))
-        .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+    http
+        // CSRF defense is the SameSite=Lax session cookie (ADR-0005, revised):
+        // cross-site requests never carry the cookie, so they can't be
+        // authenticated — no state change is possible without it. Token-based
+        // CSRF added fragility (login/query/category 401s) without real benefit
+        // for this single-user, first-party SPA.
+        .csrf(csrf -> csrf.disable())
         // Our own session cookie is the source of truth; no servlet HttpSession.
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .addFilterBefore(sessionAuthFilter, UsernamePasswordAuthenticationFilter.class)

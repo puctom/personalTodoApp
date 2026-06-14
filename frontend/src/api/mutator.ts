@@ -2,22 +2,10 @@ import Axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
 /**
  * The HTTP client orval generates against (its canonical "custom instance"
- * pattern). withCredentials sends the session cookie and lets axios echo the
- * CSRF token (XSRF-TOKEN cookie → X-XSRF-TOKEN header, matching Spring's
- * CookieCsrfTokenRepository). Same-origin in dev via the Vite proxy.
+ * pattern). withCredentials sends the httpOnly session cookie on every request;
+ * CSRF defense is the SameSite=Lax cookie (ADR-0005), so no token handling here.
  */
 export const axiosInstance = Axios.create({ baseURL: '', withCredentials: true });
-
-// Always attach the CSRF token from the cookie (Spring's CookieCsrfTokenRepository
-// writes XSRF-TOKEN; it expects X-XSRF-TOKEN back). Explicit, rather than relying
-// on axios's same-origin auto-detection, which is flaky through the dev proxy.
-axiosInstance.interceptors.request.use((config) => {
-  const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
-  if (match) {
-    config.headers.set('X-XSRF-TOKEN', decodeURIComponent(match[1]));
-  }
-  return config;
-});
 
 // Lets the app react to session expiry (a 401 on any data call → show login).
 let onUnauthorized: (() => void) | null = null;
