@@ -1,4 +1,11 @@
+import type { SortingState } from '@tanstack/react-table';
 import type { Task, TaskInput } from '../api/generated/todoApi';
+
+/** Persisted table layout for a saved view (saved_views.layout, ADR-0008). */
+export interface ViewLayout {
+  columnVisibility?: Record<string, boolean>;
+  sorting?: SortingState;
+}
 
 export type Urgency = 'overdue' | 'urgent' | 'these-days' | 'long-shot';
 

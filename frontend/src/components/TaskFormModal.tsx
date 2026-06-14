@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import {
   getListCategoriesQueryKey,
   getListProjectsQueryKey,
-  getListTasksQueryKey,
   TaskStatus,
   useCreateCategory,
   useCreateProject,
@@ -17,6 +16,7 @@ import {
   type Task,
   type TaskInput,
 } from '../api/generated/todoApi';
+import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
 import { MarkdownEditor } from './MarkdownEditor';
 
@@ -92,7 +92,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
       } else {
         await createTask.mutateAsync({ data: input });
       }
-      qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      invalidateTasks(qc);
       notifications.show({ message: task ? 'Task updated' : 'Task created' });
       onClose();
     } catch {

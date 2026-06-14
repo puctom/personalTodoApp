@@ -4,13 +4,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import {
-  getListTasksQueryKey,
   TaskStatus,
   useCreateTask,
   useListTaskTemplates,
   type TaskInput,
   type TaskTemplate,
 } from '../api/generated/todoApi';
+import { invalidateTasks } from '../api/hooks';
 
 /**
  * One-click capture. The template is unwrapped client-side (due_time = now +
@@ -39,7 +39,7 @@ export function QuickAddBar() {
     if (!trimmed) return;
     try {
       await createTask.mutateAsync({ data: unwrap(t, trimmed) });
-      qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      invalidateTasks(qc);
       setTitle('');
       notifications.show({ message: `Added “${trimmed}”` });
     } catch {
