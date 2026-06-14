@@ -16,7 +16,8 @@ export type CmpKey =
   | 'after'
   | 'between'
   | 'within_days'
-  | 'overdue';
+  | 'overdue'
+  | 'matches';
 
 export type FieldKind = 'status' | 'int' | 'id' | 'text' | 'timestamp';
 
@@ -39,6 +40,7 @@ export const FIELDS: FieldMeta[] = [
   { key: 'due_time', label: 'Due', kind: 'timestamp', cmps: ['within_days', 'overdue', 'before', 'after', 'between', 'is_null', 'not_null'] },
   { key: 'completed_at', label: 'Completed', kind: 'timestamp', cmps: ['before', 'after', 'between', 'is_null', 'not_null'] },
   { key: 'estimate_minutes', label: 'Estimate (min)', kind: 'int', cmps: ['lte', 'gte', 'is_null'] },
+  { key: 'search', label: 'Search', kind: 'text', cmps: ['matches'] },
 ];
 
 export const CMP_LABELS: Record<CmpKey, string> = {
@@ -56,6 +58,7 @@ export const CMP_LABELS: Record<CmpKey, string> = {
   between: 'between',
   within_days: 'within N days',
   overdue: 'overdue',
+  matches: 'full-text',
 };
 
 export type Arity = 'none' | 'single' | 'array' | 'pair';

@@ -54,6 +54,19 @@ public final class FilterCompiler {
       case DUE_TIME -> timestampCond(TASKS.DUE_TIME, cmp, v);
       case COMPLETED_AT -> timestampCond(TASKS.COMPLETED_AT, cmp, v);
       case ESTIMATE_MINUTES -> intCond(TASKS.ESTIMATE_MINUTES, cmp, v);
+      case SEARCH -> searchCond(cmp, v);
+    };
+  }
+
+  private static Condition searchCond(Cmp cmp, JsonNode v) {
+    return switch (cmp) {
+      // websearch_to_tsquery accepts user-facing syntax (quoted phrases, OR,
+      // leading -) and never errors on malformed input. The query text is a bind
+      // value ({1}); the regconfig and operator are static SQL (hard rule 4).
+      case MATCHES ->
+          DSL.condition(
+              "{0} @@ websearch_to_tsquery('english', {1})", TASKS.SEARCH_VEC, DSL.val(reqText(v)));
+      default -> throw unsupported(cmp);
     };
   }
 
