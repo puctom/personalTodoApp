@@ -52,6 +52,11 @@ dependencies {
     // jakarta.validation API: generated DTOs carry @NotNull on required fields.
     implementation("org.springframework.boot:spring-boot-starter-validation")
 
+    // Auth (ADR-0005): Spring Security filter chain + sessions; Argon2id password
+    // hashing in Spring Security requires BouncyCastle at runtime.
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+
     // jOOQ starter brings jOOQ + a JDBC DataSource (HikariCP); Flyway runs the
     // migrations at startup. jOOQ codegen itself is on the buildscript classpath.
     implementation("org.springframework.boot:spring-boot-starter-jooq")
@@ -60,6 +65,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.security:spring-security-test")
     // Integration tests against a real Postgres (ADR-0002, no DB mocks).
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:junit-jupiter")

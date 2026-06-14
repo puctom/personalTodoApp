@@ -4,6 +4,7 @@ import static app.todo.db.Tables.SAVED_VIEWS;
 
 import app.todo.api.model.SavedView;
 import app.todo.api.model.SavedViewInput;
+import app.todo.auth.CurrentUser;
 import app.todo.common.NotFoundException;
 import app.todo.db.tables.records.SavedViewsRecord;
 import app.todo.filter.FilterParser;
@@ -20,21 +21,22 @@ import org.springframework.stereotype.Service;
 @Service
 public class SavedViewService {
 
-  private static final long DEV_USER_ID = 1L;
   private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
   private final DSLContext dsl;
   private final ObjectMapper om;
+  private final CurrentUser currentUser;
 
-  public SavedViewService(DSLContext dsl, ObjectMapper om) {
+  public SavedViewService(DSLContext dsl, ObjectMapper om, CurrentUser currentUser) {
     this.dsl = dsl;
     this.om = om;
+    this.currentUser = currentUser;
   }
 
   public List<SavedView> list() {
     return dsl
         .selectFrom(SAVED_VIEWS)
-        .where(SAVED_VIEWS.USER_ID.eq(DEV_USER_ID))
+        .where(SAVED_VIEWS.USER_ID.eq(currentUser.id()))
         .orderBy(SAVED_VIEWS.POSITION.asc(), SAVED_VIEWS.ID.asc())
         .fetch()
         .map(this::toDto);
@@ -43,7 +45,7 @@ public class SavedViewService {
   public SavedView create(SavedViewInput in) {
     validateFilter(in.getFilter());
     SavedViewsRecord r = dsl.newRecord(SAVED_VIEWS);
-    r.setUserId(DEV_USER_ID);
+    r.setUserId(currentUser.id());
     applyInput(r, in);
     r.setUpdatedAt(OffsetDateTime.now());
     r.store(); // UNIQUE(user_id, name) -> 409
@@ -56,7 +58,7 @@ public class SavedViewService {
     SavedViewsRecord r =
         dsl.selectFrom(SAVED_VIEWS)
             .where(SAVED_VIEWS.ID.eq(id))
-            .and(SAVED_VIEWS.USER_ID.eq(DEV_USER_ID))
+            .and(SAVED_VIEWS.USER_ID.eq(currentUser.id()))
             .fetchOne();
     if (r == null) {
       throw new NotFoundException("Saved view " + id + " not found");
@@ -72,7 +74,7 @@ public class SavedViewService {
     int n =
         dsl.deleteFrom(SAVED_VIEWS)
             .where(SAVED_VIEWS.ID.eq(id))
-            .and(SAVED_VIEWS.USER_ID.eq(DEV_USER_ID))
+            .and(SAVED_VIEWS.USER_ID.eq(currentUser.id()))
             .execute();
     if (n == 0) {
       throw new NotFoundException("Saved view " + id + " not found");

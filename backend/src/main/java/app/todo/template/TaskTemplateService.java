@@ -4,6 +4,7 @@ import static app.todo.db.Tables.TASK_TEMPLATES;
 
 import app.todo.api.model.TaskTemplate;
 import app.todo.api.model.TaskTemplateInput;
+import app.todo.auth.CurrentUser;
 import app.todo.common.NotFoundException;
 import app.todo.db.tables.records.TaskTemplatesRecord;
 import java.util.List;
@@ -13,18 +14,18 @@ import org.springframework.stereotype.Service;
 @Service
 public class TaskTemplateService {
 
-  private static final long DEV_USER_ID = 1L;
-
   private final DSLContext dsl;
+  private final CurrentUser currentUser;
 
-  public TaskTemplateService(DSLContext dsl) {
+  public TaskTemplateService(DSLContext dsl, CurrentUser currentUser) {
     this.dsl = dsl;
+    this.currentUser = currentUser;
   }
 
   public List<TaskTemplate> list() {
     return dsl
         .selectFrom(TASK_TEMPLATES)
-        .where(TASK_TEMPLATES.USER_ID.eq(DEV_USER_ID))
+        .where(TASK_TEMPLATES.USER_ID.eq(currentUser.id()))
         .orderBy(TASK_TEMPLATES.POSITION.asc())
         .fetch()
         .map(TaskTemplateService::toDto);
@@ -32,7 +33,7 @@ public class TaskTemplateService {
 
   public TaskTemplate create(TaskTemplateInput in) {
     TaskTemplatesRecord r = dsl.newRecord(TASK_TEMPLATES);
-    r.setUserId(DEV_USER_ID);
+    r.setUserId(currentUser.id());
     applyInput(r, in);
     r.store(); // UNIQUE(user_id, label) violation -> 409
     r.refresh();
@@ -43,7 +44,7 @@ public class TaskTemplateService {
     TaskTemplatesRecord r =
         dsl.selectFrom(TASK_TEMPLATES)
             .where(TASK_TEMPLATES.ID.eq(id))
-            .and(TASK_TEMPLATES.USER_ID.eq(DEV_USER_ID))
+            .and(TASK_TEMPLATES.USER_ID.eq(currentUser.id()))
             .fetchOne();
     if (r == null) {
       throw new NotFoundException("Template " + id + " not found");
@@ -58,7 +59,7 @@ public class TaskTemplateService {
     int n =
         dsl.deleteFrom(TASK_TEMPLATES)
             .where(TASK_TEMPLATES.ID.eq(id))
-            .and(TASK_TEMPLATES.USER_ID.eq(DEV_USER_ID))
+            .and(TASK_TEMPLATES.USER_ID.eq(currentUser.id()))
             .execute();
     if (n == 0) {
       throw new NotFoundException("Template " + id + " not found");
