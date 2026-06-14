@@ -6,13 +6,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import app.todo.support.TestAuth;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
@@ -32,8 +39,18 @@ class SavedViewIntegrationTest {
   static PostgreSQLContainer<?> postgres =
       new PostgreSQLContainer<>(DockerImageName.parse("postgres:16"));
 
-  @Autowired private MockMvc mvc;
+  @Autowired private WebApplicationContext ctx;
   @Autowired private ObjectMapper om;
+  private MockMvc mvc;
+
+  @BeforeEach
+  void setUpMvc() {
+    mvc =
+        MockMvcBuilders.webAppContextSetup(ctx)
+            .apply(springSecurity())
+            .defaultRequest(post("/").with(authentication(TestAuth.dev())).with(csrf()))
+            .build();
+  }
 
   /** Posts a create request; JSON uses single quotes for readability. */
   private MvcResult create(String json) throws Exception {

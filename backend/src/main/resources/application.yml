@@ -13,3 +13,15 @@ spring:
 
 server:
   port: 8080
+
+# Auth (ADR-0005). Cookie is Secure in prod (COOKIE_SECURE=true behind TLS).
+# The single user is upserted from SEED_USERNAME/SEED_PASSWORD at startup when
+# both are set (no registration). Locally: SEED_USERNAME=dev SEED_PASSWORD=dev.
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+  session:
+    ttl-days: ${SESSION_TTL_DAYS:30}
+  seed:
+    username: ${SEED_USERNAME:}
+    password: ${SEED_PASSWORD:}

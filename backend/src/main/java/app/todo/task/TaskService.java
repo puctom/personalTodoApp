@@ -5,6 +5,7 @@ import static app.todo.db.Tables.TASKS;
 import app.todo.api.model.Task;
 import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskStatus;
+import app.todo.auth.CurrentUser;
 import app.todo.common.NotFoundException;
 import app.todo.db.tables.records.TasksRecord;
 import app.todo.filter.FilterCompiler;
@@ -19,14 +20,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class TaskService {
 
-  // Single point where tenancy + soft-delete scoping is conjoined (hard rule 5).
-  // The user id is hardcoded until auth lands (Phase 4, ADR-0005).
-  private static final long DEV_USER_ID = 1L;
-
+  // Single point where tenancy + soft-delete scoping is conjoined (hard rule 5),
+  // scoped to the authenticated user (ADR-0005).
   private final DSLContext dsl;
+  private final CurrentUser currentUser;
 
-  public TaskService(DSLContext dsl) {
+  public TaskService(DSLContext dsl, CurrentUser currentUser) {
     this.dsl = dsl;
+    this.currentUser = currentUser;
   }
 
   public List<Task> listActiveTasks() {
@@ -39,7 +40,7 @@ public class TaskService {
    * never widen scope.
    */
   public List<Task> query(JsonNode filter) {
-    Condition scope = TASKS.USER_ID.eq(DEV_USER_ID).and(TASKS.DELETED_AT.isNull());
+    Condition scope = TASKS.USER_ID.eq(currentUser.id()).and(TASKS.DELETED_AT.isNull());
     Condition where =
         (filter == null || filter.isNull())
             ? scope
@@ -55,7 +56,7 @@ public class TaskService {
   public Task create(TaskInput in) {
     OffsetDateTime now = OffsetDateTime.now();
     TasksRecord r = dsl.newRecord(TASKS);
-    r.setUserId(DEV_USER_ID);
+    r.setUserId(currentUser.id());
     applyInput(r, in);
     r.setUpdatedAt(now);
     r.setCompletedAt(in.getStatus() == TaskStatus.DONE ? now : null);
@@ -68,7 +69,7 @@ public class TaskService {
     TasksRecord r =
         dsl.selectFrom(TASKS)
             .where(TASKS.ID.eq(id))
-            .and(TASKS.USER_ID.eq(DEV_USER_ID))
+            .and(TASKS.USER_ID.eq(currentUser.id()))
             .and(TASKS.DELETED_AT.isNull())
             .fetchOne();
     if (r == null) {
@@ -97,7 +98,7 @@ public class TaskService {
             .set(TASKS.DELETED_AT, now)
             .set(TASKS.UPDATED_AT, now)
             .where(TASKS.ID.eq(id))
-            .and(TASKS.USER_ID.eq(DEV_USER_ID))
+            .and(TASKS.USER_ID.eq(currentUser.id()))
             .and(TASKS.DELETED_AT.isNull())
             .execute();
     if (n == 0) {
