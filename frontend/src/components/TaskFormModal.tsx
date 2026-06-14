@@ -19,6 +19,7 @@ import {
 import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
 import { MarkdownEditor } from './MarkdownEditor';
+import { TaskLinksSection } from './TaskLinksSection';
 
 interface Props {
   opened: boolean;
@@ -164,6 +165,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           onChange={(e) => setLocation(e.currentTarget.value)}
         />
         <MarkdownEditor label="Description" value={descriptionMd} onChange={setDescriptionMd} />
+        {task && <TaskLinksSection taskId={task.id} />}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
