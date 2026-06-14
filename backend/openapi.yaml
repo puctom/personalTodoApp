@@ -162,6 +162,78 @@ paths:
         "409":
           description: Name already exists
 
+  /api/saved-views:
+    get:
+      operationId: listSavedViews
+      tags: [saved-views]
+      summary: List the user's saved views (ordered by position)
+      responses:
+        "200":
+          description: Saved views
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavedView"
+    post:
+      operationId: createSavedView
+      tags: [saved-views]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedViewInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedView"
+        "400":
+          description: Invalid filter AST
+        "409":
+          description: Name already exists
+
+  /api/saved-views/{id}:
+    patch:
+      operationId: updateSavedView
+      tags: [saved-views]
+      summary: Replace a saved view's editable fields
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedViewInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedView"
+        "400":
+          description: Invalid filter AST
+        "404":
+          description: Not found
+        "409":
+          description: Name already exists
+    delete:
+      operationId: deleteSavedView
+      tags: [saved-views]
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
   /api/task-templates:
     get:
       operationId: listTaskTemplates
@@ -345,6 +417,53 @@ components:
           type: integer
           format: int64
           nullable: true
+
+    SavedView:
+      type: object
+      required: [id, name, onHomepage, position]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        filter:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Filter AST (ADR-0008); null = all active tasks.
+        layout:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: TanStack table state; opaque to the backend.
+        onHomepage:
+          type: boolean
+        position:
+          type: integer
+          format: int32
+
+    SavedViewInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        filter:
+          type: object
+          nullable: true
+          additionalProperties: true
+        layout:
+          type: object
+          nullable: true
+          additionalProperties: true
+        onHomepage:
+          type: boolean
+        position:
+          type: integer
+          format: int32
 
     Category:
       type: object
