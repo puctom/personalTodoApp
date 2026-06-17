@@ -6,6 +6,7 @@ import { useState } from 'react';
 import {
   TaskStatus,
   useCreateTask,
+  useListProjects,
   useListTaskTemplates,
   type TaskInput,
   type TaskTemplate,
@@ -20,16 +21,21 @@ import { invalidateTasks } from '../api/hooks';
 export function QuickAddBar() {
   const qc = useQueryClient();
   const templates = useListTaskTemplates().data ?? [];
+  const projects = useListProjects().data ?? [];
   const createTask = useCreateTask();
   const [title, setTitle] = useState('');
 
   function unwrap(t: TaskTemplate, taskTitle: string): TaskInput {
+    // Seed the template's own category plus the chosen project's implied ones (ADR-0011).
+    const implied = t.projectId != null ? (projects.find((p) => p.id === t.projectId)?.categoryIds ?? []) : [];
+    const categoryIds = new Set<number>(implied);
+    if (t.categoryId != null) categoryIds.add(t.categoryId);
     return {
       title: taskTitle,
       status: TaskStatus.TODO,
       priority: t.defaultPriority ?? 1,
       dueTime: t.dueOffsetDays != null ? dayjs().add(t.dueOffsetDays, 'day').toISOString() : null,
-      categoryId: t.categoryId ?? null,
+      categoryIds: Array.from(categoryIds),
       projectId: t.projectId ?? null,
     };
   }

@@ -131,9 +131,22 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
   }
 
   const columns = [
-    columnHelper.accessor('categoryId', {
-      header: 'Category',
-      cell: (c) => (c.getValue() ? (catName.get(c.getValue()!) ?? '—') : '—'),
+    columnHelper.accessor('categoryIds', {
+      header: 'Categories',
+      enableSorting: false,
+      cell: (c) => {
+        const ids = c.getValue() ?? [];
+        if (ids.length === 0) return '—';
+        return (
+          <Group gap={4}>
+            {ids.map((id) => (
+              <Badge key={id} variant="light" color="gray">
+                {catName.get(id) ?? '?'}
+              </Badge>
+            ))}
+          </Group>
+        );
+      },
     }),
     columnHelper.accessor('projectId', {
       header: 'Project',

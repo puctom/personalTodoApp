@@ -40,7 +40,7 @@ export function taskToInput(t: Task): TaskInput {
     dueTime: t.dueTime,
     scheduledAt: t.scheduledAt,
     estimateMinutes: t.estimateMinutes,
-    categoryId: t.categoryId,
+    categoryIds: t.categoryIds,
     projectId: t.projectId,
   };
 }

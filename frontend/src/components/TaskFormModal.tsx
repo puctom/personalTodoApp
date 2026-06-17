@@ -1,13 +1,11 @@
-import { Button, Group, Modal, NumberInput, Select, Stack, TextInput } from '@mantine/core';
+import { Button, Group, Modal, MultiSelect, NumberInput, Select, Stack, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
-  getListCategoriesQueryKey,
   getListProjectsQueryKey,
   TaskStatus,
-  useCreateCategory,
   useCreateProject,
   useCreateTask,
   useListCategories,
@@ -35,7 +33,6 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
 
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
-  const createCategory = useCreateCategory();
   const createProject = useCreateProject();
 
   const [title, setTitle] = useState('');
@@ -46,7 +43,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   const [dueTime, setDueTime] = useState<Date | null>(null);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [estimateMinutes, setEstimateMinutes] = useState<number | string>('');
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
 
   // Reset the form whenever it opens (for create) or the edited task changes.
@@ -60,7 +57,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     setDueTime(task?.dueTime ? new Date(task.dueTime) : null);
     setScheduledAt(task?.scheduledAt ? new Date(task.scheduledAt) : null);
     setEstimateMinutes(task?.estimateMinutes ?? '');
-    setCategoryId(task?.categoryId ?? null);
+    setCategoryIds(task?.categoryIds ?? []);
     setProjectId(task?.projectId ?? null);
   }, [opened, task]);
 
@@ -79,16 +76,22 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     }
   }
 
-  async function handleCreateCategory(name: string): Promise<number> {
-    const created = await createCategory.mutateAsync({ data: { name } });
-    qc.invalidateQueries({ queryKey: getListCategoriesQueryKey() });
-    return created.id;
-  }
-
   async function handleCreateProject(name: string): Promise<number> {
     const created = await createProject.mutateAsync({ data: { name } });
     qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
     return created.id;
+  }
+
+  // ADR-0011: a project's implied categories are seeded as defaults only when
+  // creating a task (not on edit). They merge into the current set and stay removable.
+  function handleProjectChange(id: number | null) {
+    setProjectId(id);
+    if (!task && id != null) {
+      const implied = projects.find((p) => p.id === id)?.categoryIds ?? [];
+      if (implied.length) {
+        setCategoryIds((prev) => Array.from(new Set([...prev, ...implied])));
+      }
+    }
   }
 
   async function handleSubmit() {
@@ -101,7 +104,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
       dueTime: dueTime ? dueTime.toISOString() : null,
       scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
       estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
-      categoryId,
+      categoryIds,
       projectId,
     };
     try {
@@ -169,19 +172,20 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
             placeholder="—"
           />
         </Group>
-        <Group grow>
-          <CreatableEntitySelect
-            label="Category"
-            options={categories}
-            value={categoryId}
-            onChange={setCategoryId}
-            onCreate={handleCreateCategory}
+        <Group grow align="flex-start">
+          <MultiSelect
+            label="Categories"
+            placeholder={categoryIds.length ? undefined : 'None'}
+            searchable
+            data={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+            value={categoryIds.map(String)}
+            onChange={(v) => setCategoryIds(v.map(Number))}
           />
           <CreatableEntitySelect
             label="Project"
             options={projects}
             value={projectId}
-            onChange={setProjectId}
+            onChange={handleProjectChange}
             onCreate={handleCreateProject}
           />
         </Group>
