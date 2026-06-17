@@ -22,11 +22,11 @@ export function urgencyOf(dueTime?: string | null): Urgency {
   return 'long-shot';
 }
 
-export const URGENCY_META: Record<Urgency, { label: string; color: string }> = {
-  overdue: { label: 'Overdue', color: 'red' },
-  urgent: { label: 'Urgent', color: 'orange' },
-  'these-days': { label: 'These days', color: 'blue' },
-  'long-shot': { label: 'Long shot', color: 'gray' },
+export const URGENCY_META: Record<Urgency, { label: string; color: string; symbol: string }> = {
+  overdue: { label: 'Overdue', color: 'red', symbol: '!' },
+  urgent: { label: 'Urgent', color: 'orange', symbol: 'U' },
+  'these-days': { label: 'These days', color: 'blue', symbol: '~' },
+  'long-shot': { label: 'Long shot', color: 'gray', symbol: 'LS' },
 };
 
 /** Map a Task to the full-replace TaskInput (PATCH sends every editable field). */

@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Group, Loader, Menu, Stack, Switch, Table, Text } from '@mantine/core';
+import { ActionIcon, Badge, Group, Loader, Menu, Stack, Switch, Table, Text, Tooltip } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -33,6 +33,37 @@ import {
 } from '../lib/task';
 
 const columnHelper = createColumnHelper<Task>();
+
+/**
+ * Due date with its urgency folded in (no separate column). Overdue colours the
+ * whole date; the others append a small symbol badge. Full label on hover.
+ */
+function DueCell({ task }: { task: Task }) {
+  const urgency = urgencyOf(task.dueTime);
+  const meta = URGENCY_META[urgency];
+  const dateStr = formatDateTimeShort(task.dueTime);
+  const noWrap = { textTransform: 'none' as const };
+
+  if (urgency === 'overdue') {
+    return (
+      <Tooltip label={meta.label} withArrow>
+        <Badge color={meta.color} variant="light" style={noWrap}>
+          ! {dateStr}
+        </Badge>
+      </Tooltip>
+    );
+  }
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <span>{dateStr}</span>
+      <Tooltip label={meta.label} withArrow>
+        <Badge color={meta.color} variant="light" style={noWrap}>
+          {meta.symbol}
+        </Badge>
+      </Tooltip>
+    </Group>
+  );
+}
 
 interface Props {
   filter: FilterAst | null;
@@ -99,21 +130,9 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
     }),
     columnHelper.accessor('title', { header: 'Title' }),
     columnHelper.accessor('priority', { header: 'Priority' }),
-    columnHelper.display({
-      id: 'urgency',
-      header: 'Urgency',
-      cell: ({ row }) => {
-        const meta = URGENCY_META[urgencyOf(row.original.dueTime)];
-        return (
-          <Badge color={meta.color} variant="light">
-            {meta.label}
-          </Badge>
-        );
-      },
-    }),
     columnHelper.accessor('dueTime', {
       header: 'Due',
-      cell: (c) => formatDateTimeShort(c.getValue()),
+      cell: ({ row }) => <DueCell task={row.original} />,
     }),
     columnHelper.accessor('scheduledAt', {
       header: 'Scheduled',
