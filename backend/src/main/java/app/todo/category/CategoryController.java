@@ -27,4 +27,15 @@ public class CategoryController implements CategoriesApi {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(categoryService.create(categoryInput.getName()));
   }
+
+  @Override
+  public ResponseEntity<Category> updateCategory(Long id, CategoryInput categoryInput) {
+    return ResponseEntity.ok(categoryService.update(id, categoryInput.getName()));
+  }
+
+  @Override
+  public ResponseEntity<Void> deleteCategory(Long id) {
+    categoryService.delete(id);
+    return ResponseEntity.noContent().build();
+  }
 }

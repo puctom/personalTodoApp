@@ -22,31 +22,32 @@ public class TaskLinkService {
 
   private final DSLContext dsl;
   private final CurrentUser currentUser;
+  private final TaskService taskService;
 
-  public TaskLinkService(DSLContext dsl, CurrentUser currentUser) {
+  public TaskLinkService(DSLContext dsl, CurrentUser currentUser, TaskService taskService) {
     this.dsl = dsl;
     this.currentUser = currentUser;
+    this.taskService = taskService;
   }
 
   /** The user's active tasks linked to {@code taskId}. */
   public List<Task> list(long taskId) {
     requireOwnedTask(taskId);
-    return dsl
-        .selectFrom(TASKS)
-        .where(TASKS.USER_ID.eq(currentUser.id()))
-        .and(TASKS.DELETED_AT.isNull())
-        .and(
-            TASKS.ID.in(
-                dsl.select(TASK_LINKS.TO_TASK_ID)
-                    .from(TASK_LINKS)
-                    .where(TASK_LINKS.FROM_TASK_ID.eq(taskId))
-                    .union(
-                        dsl.select(TASK_LINKS.FROM_TASK_ID)
-                            .from(TASK_LINKS)
-                            .where(TASK_LINKS.TO_TASK_ID.eq(taskId)))))
-        .orderBy(TASKS.DUE_TIME.asc().nullsLast(), TASKS.ID.asc())
-        .fetch()
-        .map(TaskService::toDto);
+    return taskService.toDtos(
+        dsl.selectFrom(TASKS)
+            .where(TASKS.USER_ID.eq(currentUser.id()))
+            .and(TASKS.DELETED_AT.isNull())
+            .and(
+                TASKS.ID.in(
+                    dsl.select(TASK_LINKS.TO_TASK_ID)
+                        .from(TASK_LINKS)
+                        .where(TASK_LINKS.FROM_TASK_ID.eq(taskId))
+                        .union(
+                            dsl.select(TASK_LINKS.FROM_TASK_ID)
+                                .from(TASK_LINKS)
+                                .where(TASK_LINKS.TO_TASK_ID.eq(taskId)))))
+            .orderBy(TASKS.DUE_TIME.asc().nullsLast(), TASKS.ID.asc())
+            .fetch());
   }
 
   /** Links {@code taskId} to {@code otherTaskId}; returns the other task. */
@@ -55,13 +56,13 @@ public class TaskLinkService {
       throw new BadRequestException("A task cannot be linked to itself");
     }
     requireOwnedTask(taskId);
-    Task other = requireOwnedTask(otherTaskId);
+    TasksRecord other = requireOwnedTask(otherTaskId);
     long from = Math.min(taskId, otherTaskId);
     long to = Math.max(taskId, otherTaskId);
     dsl.insertInto(TASK_LINKS, TASK_LINKS.FROM_TASK_ID, TASK_LINKS.TO_TASK_ID)
         .values(from, to)
         .execute(); // duplicate PK -> DataIntegrityViolationException -> 409
-    return other;
+    return taskService.toDtos(List.of(other)).get(0);
   }
 
   public void unlink(long taskId, long otherTaskId) {
@@ -78,8 +79,8 @@ public class TaskLinkService {
     }
   }
 
-  /** Loads a task scoped to the current user, or 404s. */
-  private Task requireOwnedTask(long id) {
+  /** Loads a task record scoped to the current user, or 404s. */
+  private TasksRecord requireOwnedTask(long id) {
     TasksRecord r =
         dsl.selectFrom(TASKS)
             .where(TASKS.ID.eq(id))
@@ -89,6 +90,6 @@ public class TaskLinkService {
     if (r == null) {
       throw new NotFoundException("Task " + id + " not found");
     }
-    return TaskService.toDto(r);
+    return r;
   }
 }

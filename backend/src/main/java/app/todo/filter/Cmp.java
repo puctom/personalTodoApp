@@ -16,7 +16,11 @@ public enum Cmp {
   BETWEEN("between"),
   WITHIN_DAYS("within_days"),
   OVERDUE("overdue"),
-  MATCHES("matches");
+  MATCHES("matches"),
+  HAS_ANY("has_any"),
+  HAS_ALL("has_all"),
+  EXACT("exact"),
+  NONE_OF("none_of");
 
   private final String wire;
 

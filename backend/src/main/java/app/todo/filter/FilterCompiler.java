@@ -1,6 +1,7 @@
 package app.todo.filter;
 
 import static app.todo.db.Tables.TASKS;
+import static app.todo.db.Tables.TASK_CATEGORIES;
 
 import app.todo.db.tables.records.TasksRecord;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -8,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.jooq.Condition;
+import org.jooq.Field;
 import org.jooq.TableField;
 import org.jooq.impl.DSL;
 
@@ -46,7 +48,7 @@ public final class FilterCompiler {
     return switch (c.field()) {
       case STATUS -> statusCond(cmp, v);
       case PRIORITY -> shortCond(TASKS.PRIORITY, cmp, v);
-      case CATEGORY_ID -> longCond(TASKS.CATEGORY_ID, cmp, v);
+      case CATEGORY -> categoryCond(cmp, v);
       case PROJECT_ID -> longCond(TASKS.PROJECT_ID, cmp, v);
       case TITLE -> textCond(TASKS.TITLE, cmp, v);
       case DESCRIPTION -> textCond(TASKS.DESCRIPTION_MD, cmp, v);
@@ -57,6 +59,46 @@ public final class FilterCompiler {
       case ESTIMATE_MINUTES -> intCond(TASKS.ESTIMATE_MINUTES, cmp, v);
       case SEARCH -> searchCond(cmp, v);
     };
+  }
+
+  // Set-membership over the task's categories (ADR-0011), via correlated subqueries
+  // on task_categories. All parameterized (hard rule 4).
+  private static Condition categoryCond(Cmp cmp, JsonNode v) {
+    return switch (cmp) {
+      case HAS_ANY -> intersects(longList(v));
+      case NONE_OF -> DSL.not(intersects(longList(v)));
+      case HAS_ALL -> hasAll(longList(v));
+      case EXACT -> {
+        List<Long> ids = longList(v).stream().distinct().toList();
+        yield hasAll(ids).and(categoryCount().eq(ids.size()));
+      }
+      case IS_NULL -> categoryCount().eq(0); // no categories
+      case NOT_NULL -> categoryCount().gt(0); // has categories
+      default -> throw unsupported(cmp);
+    };
+  }
+
+  /** EXISTS a link row for this task with a category in {@code ids}. */
+  private static Condition intersects(List<Long> ids) {
+    return DSL.exists(
+        DSL.selectOne()
+            .from(TASK_CATEGORIES)
+            .where(TASK_CATEGORIES.TASK_ID.eq(TASKS.ID))
+            .and(TASK_CATEGORIES.CATEGORY_ID.in(ids)));
+  }
+
+  /** Task has every category in {@code ids} (AND of per-id EXISTS). */
+  private static Condition hasAll(List<Long> ids) {
+    List<Condition> parts = new ArrayList<>();
+    for (Long id : ids) {
+      parts.add(intersects(List.of(id)));
+    }
+    return DSL.and(parts);
+  }
+
+  private static Field<Integer> categoryCount() {
+    return DSL.field(
+        DSL.selectCount().from(TASK_CATEGORIES).where(TASK_CATEGORIES.TASK_ID.eq(TASKS.ID)));
   }
 
   private static Condition searchCond(Cmp cmp, JsonNode v) {

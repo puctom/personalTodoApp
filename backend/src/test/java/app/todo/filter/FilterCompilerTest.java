@@ -41,10 +41,21 @@ class FilterCompilerTest {
   }
 
   @Test
-  void categoryIsNull() throws Exception {
-    assertThat(sql("{'field':'category_id','cmp':'is_null'}"))
-        .contains("category_id")
-        .contains("is null");
+  void categoryIsEmpty() throws Exception {
+    String sql = sql("{'field':'category','cmp':'is_null'}");
+    assertThat(sql).contains("task_categories").contains("count").contains("= 0");
+  }
+
+  @Test
+  void categoryHasAllRendersExists() throws Exception {
+    String sql = sql("{'field':'category','cmp':'has_all','value':[1,2]}");
+    assertThat(sql).contains("exists").contains("task_categories");
+  }
+
+  @Test
+  void categoryHasAnyRendersInClause() throws Exception {
+    String sql = sql("{'field':'category','cmp':'has_any','value':[1,2]}");
+    assertThat(sql).contains("exists").contains("in (1, 2)");
   }
 
   @Test

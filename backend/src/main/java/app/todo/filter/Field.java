@@ -5,12 +5,16 @@ import static app.todo.filter.Cmp.BEFORE;
 import static app.todo.filter.Cmp.BETWEEN;
 import static app.todo.filter.Cmp.CONTAINS;
 import static app.todo.filter.Cmp.EQ;
+import static app.todo.filter.Cmp.EXACT;
 import static app.todo.filter.Cmp.GTE;
+import static app.todo.filter.Cmp.HAS_ALL;
+import static app.todo.filter.Cmp.HAS_ANY;
 import static app.todo.filter.Cmp.IN;
 import static app.todo.filter.Cmp.IS_NULL;
 import static app.todo.filter.Cmp.LTE;
 import static app.todo.filter.Cmp.MATCHES;
 import static app.todo.filter.Cmp.NEQ;
+import static app.todo.filter.Cmp.NONE_OF;
 import static app.todo.filter.Cmp.NOT_IN;
 import static app.todo.filter.Cmp.NOT_NULL;
 import static app.todo.filter.Cmp.OVERDUE;
@@ -23,7 +27,9 @@ import java.util.Set;
 public enum Field {
   STATUS("status", EnumSet.of(EQ, NEQ, IN, NOT_IN)),
   PRIORITY("priority", EnumSet.of(EQ, NEQ, GTE, LTE, IN)),
-  CATEGORY_ID("category_id", EnumSet.of(EQ, NEQ, IN, NOT_IN, IS_NULL, NOT_NULL)),
+  // Many-to-many (ADR-0011): set-membership comparators over the task's categories.
+  // is_null/not_null mean "no categories" / "has categories".
+  CATEGORY("category", EnumSet.of(HAS_ANY, HAS_ALL, EXACT, NONE_OF, IS_NULL, NOT_NULL)),
   PROJECT_ID("project_id", EnumSet.of(EQ, NEQ, IN, NOT_IN, IS_NULL, NOT_NULL)),
   TITLE("title", EnumSet.of(CONTAINS, EQ)),
   DESCRIPTION("description", EnumSet.of(CONTAINS)),
