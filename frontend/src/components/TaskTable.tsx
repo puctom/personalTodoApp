@@ -1,4 +1,15 @@
-import { ActionIcon, Badge, Group, Loader, Menu, Stack, Switch, Table, Text, Tooltip } from '@mantine/core';
+import {
+  ActionIcon,
+  Badge,
+  Group,
+  Loader,
+  Menu,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  Tooltip,
+} from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -47,9 +58,13 @@ function DueCell({ task }: { task: Task }) {
   if (urgency === 'overdue') {
     return (
       <Tooltip label={meta.label} withArrow>
-        <Badge color={meta.color} variant="light" style={noWrap}>
-          ! {dateStr}
-        </Badge>
+        {task.status === TaskStatus.TODO || task.status === TaskStatus.IN_PROGRESS ? (
+          <Badge color={meta.color} variant="light" style={noWrap}>
+            ! {dateStr}
+          </Badge>
+        ) : (
+          <span>{dateStr}</span>
+        )}
       </Tooltip>
     );
   }
