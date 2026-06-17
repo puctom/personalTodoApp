@@ -84,6 +84,37 @@ class TaskCrudIntegrationTest {
   }
 
   @Test
+  void scheduledAtRoundTripsIndependentlyOfDueTime() throws Exception {
+    MvcResult res =
+        mvc.perform(
+                post("/api/tasks")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        om.writeValueAsString(
+                            new TaskInput()
+                                .title("Plan vs deadline")
+                                .status(TaskStatus.TODO)
+                                .priority(1)
+                                .dueTime(java.time.OffsetDateTime.parse("2026-07-01T00:00:00Z"))
+                                .scheduledAt(
+                                    java.time.OffsetDateTime.parse("2026-06-20T09:00:00Z")))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.scheduledAt").value(notNullValue()))
+            .andReturn();
+    long id = om.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // Filterable: scheduled within the window but the deadline is later.
+    mvc.perform(
+            post("/api/tasks/query")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"filter\":{\"field\":\"scheduled_at\",\"cmp\":\"before\","
+                        + "\"value\":\"2026-06-21T00:00:00Z\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + id + ")]").exists());
+  }
+
+  @Test
   void createTaskBlankTitleReturns400() throws Exception {
     mvc.perform(
             post("/api/tasks")

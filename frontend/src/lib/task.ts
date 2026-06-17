@@ -38,6 +38,7 @@ export function taskToInput(t: Task): TaskInput {
     status: t.status,
     priority: t.priority,
     dueTime: t.dueTime,
+    scheduledAt: t.scheduledAt,
     estimateMinutes: t.estimateMinutes,
     categoryId: t.categoryId,
     projectId: t.projectId,
@@ -46,4 +47,39 @@ export function taskToInput(t: Task): TaskInput {
 
 export function formatDateTime(iso?: string | null): string {
   return iso ? new Date(iso).toLocaleString() : '—';
+}
+
+// --- Google Calendar export (ADR-0010, Approach 1: frontend-only template URL) -
+
+/** Fields needed to build a calendar event. */
+type CalendarTask = Pick<
+  Task,
+  'title' | 'descriptionMd' | 'location' | 'dueTime' | 'scheduledAt' | 'estimateMinutes'
+>;
+
+/** Google's `dates` format: UTC, no separators (e.g. 20260620T090000Z). */
+function gcalDate(d: Date): string {
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+/**
+ * A Google Calendar "create event" template URL, pre-filled from a task. Opening
+ * it lands on Google's event editor; the user hits Save (no backend, no sync).
+ * Start = scheduled_at (when you plan to do it); end = +estimate (default 30 min);
+ * the deadline goes in the details. No scheduled_at → no `dates`, so Google lets
+ * you pick the time.
+ */
+export function googleCalendarUrl(t: CalendarTask): string {
+  const q = ['action=TEMPLATE', `text=${encodeURIComponent(t.title)}`];
+  const details: string[] = [];
+  if (t.descriptionMd) details.push(t.descriptionMd);
+  if (t.dueTime) details.push(`Deadline: ${new Date(t.dueTime).toLocaleString()}`);
+  if (details.length) q.push(`details=${encodeURIComponent(details.join('\n\n'))}`);
+  if (t.location) q.push(`location=${encodeURIComponent(t.location)}`);
+  if (t.scheduledAt) {
+    const start = new Date(t.scheduledAt);
+    const end = new Date(start.getTime() + (t.estimateMinutes ?? 30) * 60_000);
+    q.push(`dates=${gcalDate(start)}/${gcalDate(end)}`);
+  }
+  return `https://calendar.google.com/calendar/render?${q.join('&')}`;
 }

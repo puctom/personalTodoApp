@@ -38,6 +38,7 @@ export const FIELDS: FieldMeta[] = [
   { key: 'description', label: 'Description', kind: 'text', cmps: ['contains'] },
   { key: 'location', label: 'Location', kind: 'text', cmps: ['contains', 'is_null'] },
   { key: 'due_time', label: 'Due', kind: 'timestamp', cmps: ['within_days', 'overdue', 'before', 'after', 'between', 'is_null', 'not_null'] },
+  { key: 'scheduled_at', label: 'Scheduled', kind: 'timestamp', cmps: ['within_days', 'before', 'after', 'between', 'is_null', 'not_null'] },
   { key: 'completed_at', label: 'Completed', kind: 'timestamp', cmps: ['before', 'after', 'between', 'is_null', 'not_null'] },
   { key: 'estimate_minutes', label: 'Estimate (min)', kind: 'int', cmps: ['lte', 'gte', 'is_null'] },
   { key: 'search', label: 'Search', kind: 'text', cmps: ['matches'] },

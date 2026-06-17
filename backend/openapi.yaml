@@ -426,6 +426,12 @@ components:
           type: string
           format: date-time
           nullable: true
+          description: Deadline (when the task is owed). Independent of scheduledAt.
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the user plans to do the task; the calendar event start.
         estimateMinutes:
           type: integer
           format: int32
@@ -464,6 +470,10 @@ components:
           minimum: 0
           maximum: 3
         dueTime:
+          type: string
+          format: date-time
+          nullable: true
+        scheduledAt:
           type: string
           format: date-time
           nullable: true

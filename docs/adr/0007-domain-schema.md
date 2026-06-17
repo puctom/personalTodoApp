@@ -3,7 +3,9 @@
 Accepted · 2026-06 · basis for Flyway `V1__init.sql`
 
 Only `due_time` (nullable timestamptz — a task without a deadline is legal)
-and `estimate_minutes`. "These days" / "Urgent" / "Long shot" are UI-only
+and `estimate_minutes`. *(Revised by ADR-0009: a separate `scheduled_at` — when
+the user plans to do the task — was added in Phase 5; `due_time` is the
+deadline, not the only scheduling field.)* "These days" / "Urgent" / "Long shot" are UI-only
 labels derived from `due_time` at render time; they are never stored.
 Quick-add presets live in `task_templates` and stamp a concrete `due_time`
 offset; "this week" is a saved filter, never stored state.

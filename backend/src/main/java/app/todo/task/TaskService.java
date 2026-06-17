@@ -113,6 +113,7 @@ public class TaskService {
     r.setStatus(app.todo.db.enums.TaskStatus.valueOf(in.getStatus().name()));
     r.setPriority(in.getPriority().shortValue());
     r.setDueTime(in.getDueTime());
+    r.setScheduledAt(in.getScheduledAt());
     r.setEstimateMinutes(in.getEstimateMinutes());
     r.setCategoryId(in.getCategoryId());
     r.setProjectId(in.getProjectId());
@@ -129,6 +130,7 @@ public class TaskService {
         .status(TaskStatus.fromValue(r.getStatus().getLiteral()))
         .priority(r.getPriority().intValue())
         .dueTime(r.getDueTime())
+        .scheduledAt(r.getScheduledAt())
         .estimateMinutes(r.getEstimateMinutes())
         .createdAt(r.getCreatedAt())
         .updatedAt(r.getUpdatedAt())

@@ -27,7 +27,8 @@ this applciation but also not dumb it down using some poor technologies, e.g. I'
 8. Justify every new dependency in the commit message.
 
 ## Domain essentials (ADR-0007)
-- `due_time` (nullable timestamptz) is the only scheduling field — a task without a deadline is legal.
+- `due_time` (nullable timestamptz) is the deadline — a task without a deadline is legal.
+- `scheduled_at` (nullable timestamptz, ADR-0009) is when the user plans to do the task — distinct from `due_time`; it's the calendar-event start time.
 - "Urgent"/"These days"/"Long shot" are UI-only labels derived from `due_time` at render time; never stored.
 - Quick-add presets (`task_templates`) stamp a concrete `due_time` offset; they are never stored labels.
 - `categories` (flat) and `projects` (archivable, optional category) are separate tables.

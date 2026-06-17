@@ -22,7 +22,14 @@ import {
   type Task,
 } from '../api/generated/todoApi';
 import type { FilterAst } from '../lib/filterAst';
-import { formatDateTime, taskToInput, URGENCY_META, urgencyOf, type ViewLayout } from '../lib/task';
+import {
+  formatDateTime,
+  googleCalendarUrl,
+  taskToInput,
+  URGENCY_META,
+  urgencyOf,
+  type ViewLayout,
+} from '../lib/task';
 
 const columnHelper = createColumnHelper<Task>();
 
@@ -82,6 +89,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
       },
     }),
     columnHelper.accessor('dueTime', { header: 'Due', cell: (c) => formatDateTime(c.getValue()) }),
+    columnHelper.accessor('scheduledAt', {
+      header: 'Scheduled',
+      cell: (c) => formatDateTime(c.getValue()),
+    }),
     columnHelper.accessor('categoryId', {
       header: 'Category',
       cell: (c) => (c.getValue() ? (catName.get(c.getValue()!) ?? '—') : '—'),
@@ -103,6 +114,14 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
             {row.original.status !== TaskStatus.DONE && (
               <Menu.Item onClick={() => markDone(row.original)}>Mark done</Menu.Item>
             )}
+            <Menu.Item
+              component="a"
+              href={googleCalendarUrl(row.original)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add to Google Calendar
+            </Menu.Item>
             <Menu.Item color="red" onClick={() => confirmDelete(row.original)}>
               Delete
             </Menu.Item>
