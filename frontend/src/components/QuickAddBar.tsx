@@ -26,7 +26,7 @@ export function QuickAddBar() {
   function unwrap(t: TaskTemplate, taskTitle: string): TaskInput {
     return {
       title: taskTitle,
-      status: TaskStatus.INBOX,
+      status: TaskStatus.TODO,
       priority: t.defaultPriority ?? 1,
       dueTime: t.dueOffsetDays != null ? dayjs().add(t.dueOffsetDays, 'day').toISOString() : null,
       categoryId: t.categoryId ?? null,

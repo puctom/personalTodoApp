@@ -379,7 +379,7 @@ components:
   schemas:
     TaskStatus:
       type: string
-      enum: [INBOX, TODO, IN_PROGRESS, DONE, CANCELLED]
+      enum: [TODO, IN_PROGRESS, DONE, CANCELLED]
 
     TaskQuery:
       type: object

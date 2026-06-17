@@ -41,7 +41,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   const [title, setTitle] = useState('');
   const [descriptionMd, setDescriptionMd] = useState('');
   const [location, setLocation] = useState('');
-  const [status, setStatus] = useState<TaskStatus>(TaskStatus.INBOX);
+  const [status, setStatus] = useState<TaskStatus>(TaskStatus.TODO);
   const [priority, setPriority] = useState<number>(1);
   const [dueTime, setDueTime] = useState<Date | null>(null);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
@@ -55,7 +55,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     setTitle(task?.title ?? '');
     setDescriptionMd(task?.descriptionMd ?? '');
     setLocation(task?.location ?? '');
-    setStatus(task?.status ?? TaskStatus.INBOX);
+    setStatus(task?.status ?? TaskStatus.TODO);
     setPriority(task?.priority ?? 1);
     setDueTime(task?.dueTime ? new Date(task.dueTime) : null);
     setScheduledAt(task?.scheduledAt ? new Date(task.scheduledAt) : null);
@@ -118,7 +118,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           <Select
             label="Status"
             value={status}
-            onChange={(v) => setStatus((v as TaskStatus) ?? TaskStatus.INBOX)}
+            onChange={(v) => setStatus((v as TaskStatus) ?? TaskStatus.TODO)}
             data={Object.values(TaskStatus).map((s) => ({ value: s, label: s }))}
             allowDeselect={false}
           />
@@ -135,6 +135,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           <DateTimePicker
             label="Due"
             clearable
+            highlightToday={true}
             value={dueTime}
             onChange={setDueTime}
             placeholder="No deadline"
@@ -142,6 +143,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           <DateTimePicker
             label="Scheduled"
             clearable
+            highlightToday={true}
             value={scheduledAt}
             onChange={setScheduledAt}
             placeholder="Not scheduled"

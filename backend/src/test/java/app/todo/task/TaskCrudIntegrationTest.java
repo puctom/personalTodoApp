@@ -142,7 +142,7 @@ class TaskCrudIntegrationTest {
 
   @Test
   void softDeleteHidesTask() throws Exception {
-    long id = createTask(new TaskInput().title("Delete me").status(TaskStatus.INBOX).priority(0));
+    long id = createTask(new TaskInput().title("Delete me").status(TaskStatus.TODO).priority(0));
 
     mvc.perform(delete("/api/tasks/" + id)).andExpect(status().isNoContent());
 

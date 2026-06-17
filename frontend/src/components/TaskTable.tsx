@@ -22,6 +22,7 @@ import {
   type Task,
 } from '../api/generated/todoApi';
 import type { FilterAst } from '../lib/filterAst';
+import { StatusControl } from './StatusControl';
 import {
   formatDateTime,
   googleCalendarUrl,
@@ -94,7 +95,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
     }),
     columnHelper.accessor('status', {
       header: 'Status',
-      cell: (c) => <Badge variant="light">{c.getValue()}</Badge>,
+      cell: ({ row }) => <StatusControl task={row.original} />,
     }),
     columnHelper.accessor('title', { header: 'Title' }),
     columnHelper.accessor('priority', { header: 'Priority' }),

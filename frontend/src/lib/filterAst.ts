@@ -132,4 +132,4 @@ export function parse(ast: FilterAst | null | undefined): BuilderCond[] | null {
   return null; // nested / or / not — not editable in the simple builder
 }
 
-export const STATUSES = ['INBOX', 'TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'];
+export const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'];
