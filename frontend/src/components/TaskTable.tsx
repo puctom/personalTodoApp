@@ -228,7 +228,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
         </Table.Thead>
         <Table.Tbody>
           {table.getRowModel().rows.map((row) => (
-            <Table.Tr key={row.id}>
+            <Table.Tr
+              key={row.id}
+              style={row.original.status === TaskStatus.DONE ? { opacity: 0.5 } : undefined}
+            >
               {row.getVisibleCells().map((cell) => (
                 <Table.Td key={cell.id}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
