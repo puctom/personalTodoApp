@@ -1,8 +1,10 @@
 import {
   ActionIcon,
+  Box,
   Button,
-  Checkbox,
+  Collapse,
   Group,
+  MultiSelect,
   Paper,
   SimpleGrid,
   Stack,
@@ -35,14 +37,14 @@ import {
 import { invalidateTasks } from '../api/hooks';
 
 export function ManagePage() {
+  const categories = useListCategories().data ?? [];
   return (
     <Stack>
       <Title order={2}>Manage categories &amp; projects</Title>
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <CategoriesSection />
-        <ProjectsSection />
+        <ProjectsSection categories={categories} />
       </SimpleGrid>
-      <ImplicationsSection />
     </Stack>
   );
 }
@@ -174,7 +176,7 @@ function CategoryRow({ cat }: { cat: Category }) {
 
 // --- Projects ----------------------------------------------------------------
 
-function ProjectsSection() {
+function ProjectsSection({ categories }: { categories: Category[] }) {
   const qc = useQueryClient();
   const projects = useListProjects().data ?? [];
   const create = useCreateProject();
@@ -217,24 +219,27 @@ function ProjectsSection() {
           No projects yet.
         </Text>
       ) : (
-        <Table>
-          <Table.Tbody>
-            {projects.map((p) => (
-              <ProjectRow key={p.id} proj={p} />
-            ))}
-          </Table.Tbody>
-        </Table>
+        <Stack gap="xs">
+          {projects.map((p) => (
+            <ProjectRow key={p.id} proj={p} categories={categories} />
+          ))}
+        </Stack>
       )}
     </Paper>
   );
 }
 
-function ProjectRow({ proj }: { proj: Project }) {
+function ProjectRow({ proj, categories }: { proj: Project; categories: Category[] }) {
   const qc = useQueryClient();
   const [name, setName] = useState(proj.name);
+  const [open, setOpen] = useState(false);
   const update = useUpdateProject();
   const del = useDeleteProject();
+  const add = useAddProjectCategory();
+  const remove = useRemoveProjectCategory();
   const refresh = () => qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+
+  const implied = proj.categoryIds ?? [];
 
   function save(archived = proj.archived) {
     const n = name.trim() || proj.name;
@@ -251,7 +256,19 @@ function ProjectRow({ proj }: { proj: Project }) {
     );
   }
 
-  function remove() {
+  function setImplied(next: number[]) {
+    const nextSet = new Set(next);
+    const toAdd = next.filter((id) => !implied.includes(id));
+    const toRemove = implied.filter((id) => !nextSet.has(id));
+    Promise.all([
+      ...toAdd.map((id) => add.mutateAsync({ id: proj.id, data: { categoryId: id } })),
+      ...toRemove.map((id) => remove.mutateAsync({ id: proj.id, categoryId: id })),
+    ])
+      .then(refresh)
+      .catch(() => notifications.show({ color: 'red', message: 'Could not update implied categories' }));
+  }
+
+  function removeProject() {
     modals.openConfirmModal({
       title: 'Delete project',
       children: (
@@ -273,92 +290,45 @@ function ProjectRow({ proj }: { proj: Project }) {
   }
 
   return (
-    <Table.Tr>
-      <Table.Td>
+    <Box>
+      <Group wrap="nowrap" gap="xs">
+        <ActionIcon
+          variant="subtle"
+          aria-label={open ? 'Collapse' : 'Implied categories'}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? '▾' : '▸'}
+        </ActionIcon>
         <TextInput
+          style={{ flex: 1 }}
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
           onBlur={() => save()}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-      </Table.Td>
-      <Table.Td width={120}>
         <Switch
           size="sm"
           label="Archived"
           checked={proj.archived}
           onChange={(e) => save(e.currentTarget.checked)}
         />
-      </Table.Td>
-      <Table.Td width={40}>
-        <ActionIcon variant="subtle" color="red" aria-label="Delete" onClick={remove}>
+        <ActionIcon variant="subtle" color="red" aria-label="Delete" onClick={removeProject}>
           ✕
         </ActionIcon>
-      </Table.Td>
-    </Table.Tr>
-  );
-}
-
-// --- Implications (project → category) ---------------------------------------
-
-function ImplicationsSection() {
-  const qc = useQueryClient();
-  const categories = useListCategories().data ?? [];
-  const projects = useListProjects().data ?? [];
-  const add = useAddProjectCategory();
-  const remove = useRemoveProjectCategory();
-  const refresh = () => qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
-
-  function toggle(proj: Project, categoryId: number, checked: boolean) {
-    if (checked) {
-      add.mutate({ id: proj.id, data: { categoryId } }, { onSuccess: refresh });
-    } else {
-      remove.mutate({ id: proj.id, categoryId }, { onSuccess: refresh });
-    }
-  }
-
-  return (
-    <Paper withBorder p="md">
-      <Title order={3} mb="xs">
-        Project → implied categories
-      </Title>
-      <Text c="dimmed" size="sm" mb="sm">
-        Checked categories are added to a new task by default when the project is chosen at creation.
-      </Text>
-      {projects.length === 0 || categories.length === 0 ? (
-        <Text c="dimmed" size="sm">
-          Add at least one project and one category to define implications.
-        </Text>
-      ) : (
-        <Table withTableBorder withColumnBorders>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Project \ Category</Table.Th>
-              {categories.map((c) => (
-                <Table.Th key={c.id}>{c.name}</Table.Th>
-              ))}
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {projects.map((p) => {
-              const implied = new Set(p.categoryIds ?? []);
-              return (
-                <Table.Tr key={p.id}>
-                  <Table.Td>{p.name}</Table.Td>
-                  {categories.map((c) => (
-                    <Table.Td key={c.id}>
-                      <Checkbox
-                        checked={implied.has(c.id)}
-                        onChange={(e) => toggle(p, c.id, e.currentTarget.checked)}
-                      />
-                    </Table.Td>
-                  ))}
-                </Table.Tr>
-              );
-            })}
-          </Table.Tbody>
-        </Table>
-      )}
-    </Paper>
+      </Group>
+      <Collapse in={open}>
+        <MultiSelect
+          mt="xs"
+          ml="xl"
+          label="Implied categories"
+          placeholder={implied.length ? undefined : 'None'}
+          searchable
+          clearable
+          data={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+          value={implied.map(String)}
+          onChange={(v) => setImplied(v.map(Number))}
+        />
+      </Collapse>
+    </Box>
   );
 }

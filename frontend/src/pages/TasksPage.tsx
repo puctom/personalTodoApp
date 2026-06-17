@@ -20,6 +20,7 @@ export function TasksPage() {
   const [layout, setLayout] = useState<ViewLayout>(DEFAULT_LAYOUT);
   const [formOpened, setFormOpened] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
+  const [duplicate, setDuplicate] = useState(false);
   const [templatesOpened, setTemplatesOpened] = useState(false);
   const [saveOpened, setSaveOpened] = useState(false);
   const [tab, setTab] = useState<string | null>('work');
@@ -28,11 +29,20 @@ export function TasksPage() {
 
   function openNew() {
     setEditing(null);
+    setDuplicate(false);
     setFormOpened(true);
   }
 
   function openEdit(task: Task) {
     setEditing(task);
+    setDuplicate(false);
+    setFormOpened(true);
+  }
+
+  // Clone: prefill the form from an existing task, but save creates a new one.
+  function openClone(task: Task) {
+    setEditing(task);
+    setDuplicate(true);
     setFormOpened(true);
   }
 
@@ -74,7 +84,13 @@ export function TasksPage() {
                 Save as view
               </Button>
             </Group>
-            <TaskTable filter={filter} layout={layout} onLayoutChange={setLayout} onEdit={openEdit} />
+            <TaskTable
+              filter={filter}
+              layout={layout}
+              onLayoutChange={setLayout}
+              onEdit={openEdit}
+              onDuplicate={openClone}
+            />
             <Title order={4} mt="lg">
               Saved views
             </Title>
@@ -83,11 +99,16 @@ export function TasksPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="home">
-          <HomeViews onEdit={openEdit} />
+          <HomeViews onEdit={openEdit} onDuplicate={openClone} />
         </Tabs.Panel>
       </Tabs>
 
-      <TaskFormModal opened={formOpened} onClose={() => setFormOpened(false)} task={editing} />
+      <TaskFormModal
+        opened={formOpened}
+        onClose={() => setFormOpened(false)}
+        task={editing}
+        duplicate={duplicate}
+      />
       <TemplatesModal opened={templatesOpened} onClose={() => setTemplatesOpened(false)} />
       <SaveViewModal
         opened={saveOpened}
