@@ -55,7 +55,12 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
   function markDone(t: Task) {
     updateTask.mutate(
       { id: t.id, data: { ...taskToInput(t), status: TaskStatus.DONE } },
-      { onSuccess: () => { invalidateTasks(qc); notifications.show({ message: 'Marked done' }); } },
+      {
+        onSuccess: () => {
+          invalidateTasks(qc);
+          notifications.show({ message: 'Marked done' });
+        },
+      },
     );
   }
 
@@ -68,31 +73,17 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
       onConfirm: () =>
         deleteTask.mutate(
           { id: t.id },
-          { onSuccess: () => { invalidateTasks(qc); notifications.show({ message: 'Task deleted' }); } },
+          {
+            onSuccess: () => {
+              invalidateTasks(qc);
+              notifications.show({ message: 'Task deleted' });
+            },
+          },
         ),
     });
   }
 
   const columns = [
-    columnHelper.accessor('title', { header: 'Title' }),
-    columnHelper.accessor('status', {
-      header: 'Status',
-      cell: (c) => <Badge variant="light">{c.getValue()}</Badge>,
-    }),
-    columnHelper.accessor('priority', { header: 'Priority' }),
-    columnHelper.display({
-      id: 'urgency',
-      header: 'Urgency',
-      cell: ({ row }) => {
-        const meta = URGENCY_META[urgencyOf(row.original.dueTime)];
-        return <Badge color={meta.color} variant="light">{meta.label}</Badge>;
-      },
-    }),
-    columnHelper.accessor('dueTime', { header: 'Due', cell: (c) => formatDateTime(c.getValue()) }),
-    columnHelper.accessor('scheduledAt', {
-      header: 'Scheduled',
-      cell: (c) => formatDateTime(c.getValue()),
-    }),
     columnHelper.accessor('categoryId', {
       header: 'Category',
       cell: (c) => (c.getValue() ? (catName.get(c.getValue()!) ?? '—') : '—'),
@@ -101,13 +92,38 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
       header: 'Project',
       cell: (c) => (c.getValue() ? (projName.get(c.getValue()!) ?? '—') : '—'),
     }),
+    columnHelper.accessor('status', {
+      header: 'Status',
+      cell: (c) => <Badge variant="light">{c.getValue()}</Badge>,
+    }),
+    columnHelper.accessor('title', { header: 'Title' }),
+    columnHelper.accessor('priority', { header: 'Priority' }),
+    columnHelper.display({
+      id: 'urgency',
+      header: 'Urgency',
+      cell: ({ row }) => {
+        const meta = URGENCY_META[urgencyOf(row.original.dueTime)];
+        return (
+          <Badge color={meta.color} variant="light">
+            {meta.label}
+          </Badge>
+        );
+      },
+    }),
+    columnHelper.accessor('dueTime', { header: 'Due', cell: (c) => formatDateTime(c.getValue()) }),
+    columnHelper.accessor('scheduledAt', {
+      header: 'Scheduled',
+      cell: (c) => formatDateTime(c.getValue()),
+    }),
     columnHelper.display({
       id: 'actions',
       header: '',
       cell: ({ row }) => (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" aria-label="Actions">⋯</ActionIcon>
+            <ActionIcon variant="subtle" aria-label="Actions">
+              ⋯
+            </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item onClick={() => onEdit(row.original)}>Edit</Menu.Item>
@@ -160,10 +176,14 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
   return (
     <Stack gap="xs">
       <Group justify="space-between">
-        <Text size="sm" c="dimmed">{tasks.length} tasks</Text>
+        <Text size="sm" c="dimmed">
+          {tasks.length} tasks
+        </Text>
         <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="default" aria-label="Columns">☰</ActionIcon>
+            <ActionIcon variant="default" aria-label="Columns">
+              ☰
+            </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Label>Columns</Menu.Label>
