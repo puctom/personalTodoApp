@@ -24,7 +24,7 @@ import {
 import type { FilterAst } from '../lib/filterAst';
 import { StatusControl } from './StatusControl';
 import {
-  formatDateTime,
+  formatDateTimeShort,
   googleCalendarUrl,
   taskToInput,
   URGENCY_META,
@@ -111,10 +111,13 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
         );
       },
     }),
-    columnHelper.accessor('dueTime', { header: 'Due', cell: (c) => formatDateTime(c.getValue()) }),
+    columnHelper.accessor('dueTime', {
+      header: 'Due',
+      cell: (c) => formatDateTimeShort(c.getValue()),
+    }),
     columnHelper.accessor('scheduledAt', {
       header: 'Scheduled',
-      cell: (c) => formatDateTime(c.getValue()),
+      cell: (c) => formatDateTimeShort(c.getValue()),
     }),
     columnHelper.display({
       id: 'actions',

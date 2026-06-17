@@ -49,6 +49,20 @@ export function formatDateTime(iso?: string | null): string {
   return iso ? new Date(iso).toLocaleString() : '—';
 }
 
+/** Compact table format: no seconds; year shown only when not the current year. */
+export function formatDateTimeShort(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const opts: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return d.toLocaleString(undefined, opts);
+}
+
 // --- Google Calendar export (ADR-0010, Approach 1: frontend-only template URL) -
 
 /** Fields needed to build a calendar event. */

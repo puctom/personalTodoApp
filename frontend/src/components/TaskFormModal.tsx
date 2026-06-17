@@ -66,6 +66,19 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
 
   const saving = createTask.isPending || updateTask.isPending;
 
+  // Deadlines default to end of day: when a day is first picked, set 23:59 instead
+  // of midnight. Manual time edits afterwards (dueTime already set) are preserved,
+  // and clearing the date saves no time at all.
+  function handleDueChange(v: Date | null) {
+    if (v && !dueTime) {
+      const d = new Date(v);
+      d.setHours(23, 59, 0, 0);
+      setDueTime(d);
+    } else {
+      setDueTime(v);
+    }
+  }
+
   async function handleCreateCategory(name: string): Promise<number> {
     const created = await createCategory.mutateAsync({ data: { name } });
     qc.invalidateQueries({ queryKey: getListCategoriesQueryKey() });
@@ -137,7 +150,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
             clearable
             highlightToday={true}
             value={dueTime}
-            onChange={setDueTime}
+            onChange={handleDueChange}
             placeholder="No deadline"
           />
           <DateTimePicker
