@@ -62,12 +62,23 @@ export function FilterPanel({ conds, onChange }: Props) {
       );
     }
 
-    // category / project (ids)
+    // category set (always an array of ids; is_null/not_null handled by arity 'none')
+    if (meta.kind === 'category') {
+      const opts = categories.map((o) => ({ value: String(o.id), label: o.name }));
+      return (
+        <MultiSelect
+          style={{ flex: 1 }}
+          searchable
+          data={opts}
+          value={((c.value as number[]) ?? []).map(String)}
+          onChange={(v) => update(c.uid, { value: v.map(Number) })}
+        />
+      );
+    }
+
+    // project (single id)
     if (meta.kind === 'id') {
-      const opts = (c.field === 'category_id' ? categories : projects).map((o) => ({
-        value: String(o.id),
-        label: o.name,
-      }));
+      const opts = projects.map((o) => ({ value: String(o.id), label: o.name }));
       return arity === 'array' ? (
         <MultiSelect
           style={{ flex: 1 }}

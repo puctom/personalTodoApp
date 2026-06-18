@@ -18,6 +18,7 @@ import {
 } from '../api/generated/todoApi';
 import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
+import { CreatableMultiSelect } from './CreatableMultiSelect';
 import { MarkdownEditor } from './MarkdownEditor';
 import { TaskLinksSection } from './TaskLinksSection';
 import { googleCalendarUrl } from '../lib/task';
@@ -26,9 +27,13 @@ interface Props {
   opened: boolean;
   onClose: () => void;
   task?: Task | null;
+  /** When true, prefill from {@link task} but create a brand-new task (clone). */
+  duplicate?: boolean;
 }
 
-export function TaskFormModal({ opened, onClose, task }: Props) {
+export function TaskFormModal({ opened, onClose, task, duplicate = false }: Props) {
+  // task drives the prefill; isEdit decides create-vs-update (a clone is a create).
+  const isEdit = !!task && !duplicate;
   const qc = useQueryClient();
   const categories = useListCategories().data ?? [];
   const projects = useListProjects().data ?? [];
@@ -46,7 +51,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   const [dueTime, setDueTime] = useState<Date | null>(null);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [estimateMinutes, setEstimateMinutes] = useState<number | string>('');
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
 
   // Reset the form whenever it opens (for create) or the edited task changes.
@@ -60,7 +65,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     setDueTime(task?.dueTime ? new Date(task.dueTime) : null);
     setScheduledAt(task?.scheduledAt ? new Date(task.scheduledAt) : null);
     setEstimateMinutes(task?.estimateMinutes ?? '');
-    setCategoryId(task?.categoryId ?? null);
+    setCategoryIds(task?.categoryIds ?? []);
     setProjectId(task?.projectId ?? null);
   }, [opened, task]);
 
@@ -91,6 +96,18 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     return created.id;
   }
 
+  // ADR-0011: a project's implied categories are seeded as defaults only when
+  // creating a task (not on edit). They merge into the current set and stay removable.
+  function handleProjectChange(id: number | null) {
+    setProjectId(id);
+    if (!task && id != null) {
+      const implied = projects.find((p) => p.id === id)?.categoryIds ?? [];
+      if (implied.length) {
+        setCategoryIds((prev) => Array.from(new Set([...prev, ...implied])));
+      }
+    }
+  }
+
   async function handleSubmit() {
     const input: TaskInput = {
       title: title.trim(),
@@ -101,17 +118,17 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
       dueTime: dueTime ? dueTime.toISOString() : null,
       scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
       estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
-      categoryId,
+      categoryIds,
       projectId,
     };
     try {
-      if (task) {
-        await updateTask.mutateAsync({ id: task.id, data: input });
+      if (isEdit) {
+        await updateTask.mutateAsync({ id: task!.id, data: input });
       } else {
         await createTask.mutateAsync({ data: input });
       }
       invalidateTasks(qc);
-      notifications.show({ message: task ? 'Task updated' : 'Task created' });
+      notifications.show({ message: isEdit ? 'Task updated' : 'Task created' });
       onClose();
     } catch {
       notifications.show({ color: 'red', message: 'Could not save task' });
@@ -119,7 +136,12 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={task ? 'Edit task' : 'New task'} size="lg">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={isEdit ? 'Edit task' : duplicate ? 'Duplicate task' : 'New task'}
+      size="lg"
+    >
       <Stack>
         <TextInput
           label="Title"
@@ -169,19 +191,19 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
             placeholder="—"
           />
         </Group>
-        <Group grow>
-          <CreatableEntitySelect
-            label="Category"
+        <Group grow align="flex-start">
+          <CreatableMultiSelect
+            label="Categories"
             options={categories}
-            value={categoryId}
-            onChange={setCategoryId}
+            value={categoryIds}
+            onChange={setCategoryIds}
             onCreate={handleCreateCategory}
           />
           <CreatableEntitySelect
             label="Project"
             options={projects}
             value={projectId}
-            onChange={setProjectId}
+            onChange={handleProjectChange}
             onCreate={handleCreateProject}
           />
         </Group>
@@ -191,7 +213,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           onChange={(e) => setLocation(e.currentTarget.value)}
         />
         <MarkdownEditor label="Description" value={descriptionMd} onChange={setDescriptionMd} />
-        {task && <TaskLinksSection taskId={task.id} />}
+        {isEdit && <TaskLinksSection taskId={task!.id} />}
         <Group justify="space-between">
           <Button
             variant="subtle"
@@ -215,7 +237,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
               Cancel
             </Button>
             <Button onClick={handleSubmit} loading={saving} disabled={!title.trim()}>
-              {task ? 'Save' : 'Create'}
+              {isEdit ? 'Save' : 'Create'}
             </Button>
           </Group>
         </Group>

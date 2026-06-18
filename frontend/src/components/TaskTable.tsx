@@ -85,9 +85,10 @@ interface Props {
   layout: ViewLayout;
   onLayoutChange: (layout: ViewLayout) => void;
   onEdit: (task: Task) => void;
+  onDuplicate: (task: Task) => void;
 }
 
-export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
+export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate }: Props) {
   const qc = useQueryClient();
   const { data, isLoading, isError } = useFilteredTasks(filter);
   const tasks = data ?? [];
@@ -131,9 +132,14 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
   }
 
   const columns = [
-    columnHelper.accessor('categoryId', {
-      header: 'Category',
-      cell: (c) => (c.getValue() ? (catName.get(c.getValue()!) ?? '—') : '—'),
+    columnHelper.accessor('categoryIds', {
+      header: 'Categories',
+      enableSorting: false,
+      cell: (c) => {
+        const ids = c.getValue() ?? [];
+        if (ids.length === 0) return '—';
+        return ids.map((id) => catName.get(id) ?? '?').join(', ');
+      },
     }),
     columnHelper.accessor('projectId', {
       header: 'Project',
@@ -165,6 +171,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit }: Props) {
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item onClick={() => onEdit(row.original)}>Edit</Menu.Item>
+            <Menu.Item onClick={() => onDuplicate(row.original)}>Duplicate</Menu.Item>
             {row.original.status !== TaskStatus.DONE && (
               <Menu.Item onClick={() => markDone(row.original)}>Mark done</Menu.Item>
             )}

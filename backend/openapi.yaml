@@ -193,6 +193,42 @@ paths:
         "409":
           description: Name already exists
 
+  /api/categories/{id}:
+    patch:
+      operationId: updateCategory
+      tags: [categories]
+      summary: Rename a category
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "404":
+          description: Not found
+        "409":
+          description: Name already exists
+    delete:
+      operationId: deleteCategory
+      tags: [categories]
+      summary: Delete a category (de-assigns it from tasks and projects; no cascade to tasks)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
   /api/projects:
     get:
       operationId: listProjects
@@ -224,6 +260,84 @@ paths:
                 $ref: "#/components/schemas/Project"
         "409":
           description: Name already exists
+
+  /api/projects/{id}:
+    patch:
+      operationId: updateProject
+      tags: [projects]
+      summary: Rename or (un)archive a project
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Not found
+        "409":
+          description: Name already exists
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project (de-assigns it from tasks; no cascade to tasks)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /api/projects/{id}/categories:
+    post:
+      operationId: addProjectCategory
+      tags: [projects]
+      summary: Add an implied category to a project
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectCategoryInput"
+      responses:
+        "200":
+          description: Implication set; returns the updated project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Project or category not found
+
+  /api/projects/{id}/categories/{categoryId}:
+    delete:
+      operationId: removeProjectCategory
+      tags: [projects]
+      summary: Remove an implied category from a project
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Removed
+        "404":
+          description: Implication not found
 
   /api/saved-views:
     get:
@@ -401,10 +515,12 @@ components:
         id:
           type: integer
           format: int64
-        categoryId:
-          type: integer
-          format: int64
-          nullable: true
+        categoryIds:
+          type: array
+          description: Ids of the task's categories (many-to-many, ADR-0011).
+          items:
+            type: integer
+            format: int64
         projectId:
           type: integer
           format: int64
@@ -482,10 +598,12 @@ components:
           format: int32
           minimum: 1
           nullable: true
-        categoryId:
-          type: integer
-          format: int64
-          nullable: true
+        categoryIds:
+          type: array
+          description: Full set of the task's categories (replaces all on PATCH).
+          items:
+            type: integer
+            format: int64
         projectId:
           type: integer
           format: int64
@@ -575,12 +693,14 @@ components:
           format: int64
         name:
           type: string
-        categoryId:
-          type: integer
-          format: int64
-          nullable: true
         archived:
           type: boolean
+        categoryIds:
+          type: array
+          description: Categories this project implies (defaults seeded onto new tasks, ADR-0011).
+          items:
+            type: integer
+            format: int64
 
     ProjectInput:
       type: object
@@ -590,10 +710,17 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        archived:
+          type: boolean
+          description: Optional; defaults to false on create, unchanged on patch when omitted.
+
+    ProjectCategoryInput:
+      type: object
+      required: [categoryId]
+      properties:
         categoryId:
           type: integer
           format: int64
-          nullable: true
 
     TaskTemplate:
       type: object

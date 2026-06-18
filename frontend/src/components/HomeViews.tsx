@@ -5,7 +5,15 @@ import type { FilterAst } from '../lib/filterAst';
 import type { ViewLayout } from '../lib/task';
 import { TaskTable } from './TaskTable';
 
-function HomeViewCard({ view, onEdit }: { view: SavedView; onEdit: (t: Task) => void }) {
+function HomeViewCard({
+  view,
+  onEdit,
+  onDuplicate,
+}: {
+  view: SavedView;
+  onEdit: (t: Task) => void;
+  onDuplicate: (t: Task) => void;
+}) {
   const [layout, setLayout] = useState<ViewLayout>((view.layout as ViewLayout | undefined) ?? {});
   return (
     <Paper withBorder p="md">
@@ -15,12 +23,19 @@ function HomeViewCard({ view, onEdit }: { view: SavedView; onEdit: (t: Task) => 
         layout={layout}
         onLayoutChange={setLayout}
         onEdit={onEdit}
+        onDuplicate={onDuplicate}
       />
     </Paper>
   );
 }
 
-export function HomeViews({ onEdit }: { onEdit: (t: Task) => void }) {
+export function HomeViews({
+  onEdit,
+  onDuplicate,
+}: {
+  onEdit: (t: Task) => void;
+  onDuplicate: (t: Task) => void;
+}) {
   const views = (useListSavedViews().data ?? []).filter((v) => v.onHomepage);
   if (!views.length) {
     return <Text c="dimmed">No views pinned to home. Toggle “Home” on a saved view.</Text>;
@@ -28,7 +43,7 @@ export function HomeViews({ onEdit }: { onEdit: (t: Task) => void }) {
   return (
     <Stack>
       {views.map((v) => (
-        <HomeViewCard key={v.id} view={v} onEdit={onEdit} />
+        <HomeViewCard key={v.id} view={v} onEdit={onEdit} onDuplicate={onDuplicate} />
       ))}
     </Stack>
   );
