@@ -20,6 +20,7 @@ import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  IconCalendarPlus,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
@@ -52,8 +53,8 @@ import {
 import type { FilterAst } from '../lib/filterAst';
 import { StatusControl } from './StatusControl';
 import {
+  calendarLinkProps,
   formatDateTimeShort,
-  googleCalendarUrl,
   taskToInput,
   URGENCY_META,
   urgencyOf,
@@ -269,14 +270,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
               Mark done
             </Button>
           )}
-          <Button
-            size="xs"
-            variant="light"
-            component="a"
-            href={googleCalendarUrl(t)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <Button size="xs" variant="light" {...calendarLinkProps(t)}>
             Add to Google Calendar
           </Button>
           <Button size="xs" variant="light" color="red" onClick={() => confirmDelete(t)}>
@@ -450,7 +444,26 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onEdit={() => enterEdit(t, 'scheduledAt')}
             onSave={() => saveEdit(t.id)}
             onCancel={cancelEdit}
-            display={formatDateTimeShort(t.scheduledAt)}
+            display={
+              <>
+                {formatDateTimeShort(t.scheduledAt)}
+                {t.scheduledAt && (
+                  <Tooltip label="Add to calendar" withArrow>
+                    <ActionIcon
+                      size="sm"
+                      ml={4}
+                      variant="subtle"
+                      color="gray"
+                      className={classes.pencil}
+                      aria-label="Add to calendar"
+                      {...calendarLinkProps(t)}
+                    >
+                      <IconCalendarPlus size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </>
+            }
             editor={
               <DateTimePicker
                 size="xs"
@@ -481,14 +494,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
               {t.status !== TaskStatus.DONE && (
                 <Menu.Item onClick={() => markDone(t)}>Mark done</Menu.Item>
               )}
-              <Menu.Item
-                component="a"
-                href={googleCalendarUrl(t)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Add to Google Calendar
-              </Menu.Item>
+              <Menu.Item {...calendarLinkProps(t)}>Add to Google Calendar</Menu.Item>
               <Menu.Item color="red" onClick={() => confirmDelete(t)}>
                 Delete
               </Menu.Item>

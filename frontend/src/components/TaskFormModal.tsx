@@ -21,7 +21,7 @@ import { CreatableEntitySelect } from './CreatableEntitySelect';
 import { CreatableMultiSelect } from './CreatableMultiSelect';
 import { MarkdownEditor } from './MarkdownEditor';
 import { TaskLinksSection } from './TaskLinksSection';
-import { googleCalendarUrl } from '../lib/task';
+import { calendarLinkProps } from '../lib/task';
 
 interface Props {
   opened: boolean;
@@ -218,8 +218,7 @@ export function TaskFormModal({ opened, onClose, task, duplicate = false }: Prop
           <Button
             variant="subtle"
             disabled={!title.trim()}
-            component="a"
-            href={googleCalendarUrl({
+            {...calendarLinkProps({
               title: title.trim(),
               descriptionMd,
               location: location.trim() || null,
@@ -227,8 +226,6 @@ export function TaskFormModal({ opened, onClose, task, duplicate = false }: Prop
               scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
               estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
             })}
-            target="_blank"
-            rel="noopener noreferrer"
           >
             Add to Google Calendar
           </Button>

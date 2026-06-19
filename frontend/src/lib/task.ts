@@ -97,3 +97,17 @@ export function googleCalendarUrl(t: CalendarTask): string {
   }
   return `https://calendar.google.com/calendar/render?${q.join('&')}`;
 }
+
+/**
+ * Anchor props for any "add to calendar" affordance (menu item, button, icon).
+ * Spread onto a Mantine polymorphic component so the link target and safe-rel
+ * attributes are defined once: `<Button {...calendarLinkProps(task)}>…</Button>`.
+ */
+export function calendarLinkProps(t: CalendarTask) {
+  return {
+    component: 'a',
+    href: googleCalendarUrl(t),
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  } as const;
+}
