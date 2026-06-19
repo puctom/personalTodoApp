@@ -14,3 +14,12 @@
 .clickableRow {
   cursor: pointer;
 }
+
+/* Toolbar (task count + add + columns) pinned above the sticky table header. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--mantine-color-body);
+  padding-block: var(--mantine-spacing-xs);
+}

@@ -1,21 +1,18 @@
 import {
   ActionIcon,
   Badge,
+  Box,
   Button,
   Group,
   Loader,
   Menu,
-  MultiSelect,
-  NumberInput,
-  Select,
   Stack,
   Switch,
   Table,
   Text,
-  TextInput,
   Tooltip,
 } from '@mantine/core';
-import { DateTimePicker } from '@mantine/dates';
+import { useElementSize } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,10 +22,20 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconPencil,
+  IconPlus,
   IconX,
 } from '@tabler/icons-react';
 import { Fragment, useState, type ReactNode } from 'react';
+import { MarkdownEditor } from './MarkdownEditor';
 import { MarkdownView } from './MarkdownView';
+import {
+  CategoriesEditor,
+  DateEditor,
+  PriorityEditor,
+  ProjectEditor,
+  StatusEditor,
+  TitleEditor,
+} from './TaskFieldEditors';
 import classes from './TaskTable.module.css';
 import {
   createColumnHelper,
@@ -43,6 +50,7 @@ import {
 import { invalidateTasks, useFilteredTasks } from '../api/hooks';
 import {
   TaskStatus,
+  useCreateTask,
   useDeleteTask,
   useListCategories,
   useListProjects,
@@ -62,6 +70,21 @@ import {
 } from '../lib/task';
 
 const columnHelper = createColumnHelper<Task>();
+
+function blankTaskInput(): TaskInput {
+  return {
+    title: '',
+    descriptionMd: '',
+    location: null,
+    status: TaskStatus.TODO,
+    priority: 0,
+    dueTime: null,
+    scheduledAt: null,
+    estimateMinutes: null,
+    categoryIds: [],
+    projectId: null,
+  };
+}
 
 /**
  * Due date with its urgency folded in (no separate column). Overdue colours the
@@ -163,6 +186,8 @@ interface Props {
 
 export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate }: Props) {
   const qc = useQueryClient();
+  // Measure the sticky toolbar so the sticky table header pins right below it.
+  const { ref: toolbarRef, height: toolbarHeight } = useElementSize();
   const { data, isLoading, isError } = useFilteredTasks(filter);
   const tasks = data ?? [];
   const categories = useListCategories().data ?? [];
@@ -172,6 +197,39 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
+  const createTask = useCreateTask();
+
+  // Inline add: a toolbar button reveals a blank row at the top of the body;
+  // saving creates the task, which then sorts into its natural position.
+  const [adding, setAdding] = useState(false);
+  const [addDraft, setAddDraft] = useState<TaskInput>(blankTaskInput);
+
+  function openAdd() {
+    setAddDraft(blankTaskInput());
+    setAdding(true);
+  }
+  function cancelAdd() {
+    setAdding(false);
+    setAddDraft(blankTaskInput());
+  }
+  function patchAdd(p: Partial<TaskInput>) {
+    setAddDraft((d) => ({ ...d, ...p }));
+  }
+  function saveAdd() {
+    const title = addDraft.title.trim();
+    if (!title) return;
+    createTask.mutate(
+      { data: { ...addDraft, title } },
+      {
+        onSuccess: () => {
+          invalidateTasks(qc);
+          notifications.show({ message: 'Task created' });
+          cancelAdd();
+        },
+        onError: () => notifications.show({ color: 'red', message: 'Could not create task' }),
+      },
+    );
+  }
 
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   function toggleExpanded(id: number) {
@@ -315,12 +373,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onCancel={cancelEdit}
             display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
             editor={
-              <MultiSelect
-                size="xs"
-                searchable
-                data={categories.map((c) => ({ value: String(c.id), label: c.name }))}
-                value={(draft?.categoryIds ?? []).map(String)}
-                onChange={(v) => patchDraft({ categoryIds: v.map(Number) })}
+              <CategoriesEditor
+                value={draft?.categoryIds ?? []}
+                onChange={(v) => patchDraft({ categoryIds: v })}
+                categories={categories}
               />
             }
           />
@@ -340,13 +396,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onCancel={cancelEdit}
             display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
             editor={
-              <Select
-                size="xs"
-                clearable
-                searchable
-                data={projects.map((p) => ({ value: String(p.id), label: p.name }))}
-                value={draft?.projectId != null ? String(draft.projectId) : null}
-                onChange={(v) => patchDraft({ projectId: v ? Number(v) : null })}
+              <ProjectEditor
+                value={draft?.projectId ?? null}
+                onChange={(v) => patchDraft({ projectId: v })}
+                projects={projects}
               />
             }
           />
@@ -370,12 +423,11 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onCancel={cancelEdit}
             display={t.title}
             editor={
-              <TextInput
-                size="xs"
+              <TitleEditor
                 autoFocus
                 value={draft?.title ?? ''}
-                onChange={(e) => patchDraft({ title: e.currentTarget.value })}
-                onKeyDown={(e) => e.key === 'Enter' && saveEdit(t.id)}
+                onChange={(v) => patchDraft({ title: v })}
+                onEnter={() => saveEdit(t.id)}
               />
             }
           />
@@ -395,14 +447,9 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onCancel={cancelEdit}
             display={t.priority}
             editor={
-              <NumberInput
-                size="xs"
-                w={70}
-                min={0}
-                max={3}
-                clampBehavior="strict"
+              <PriorityEditor
                 value={draft?.priority ?? 0}
-                onChange={(v) => patchDraft({ priority: typeof v === 'number' ? v : 0 })}
+                onChange={(v) => patchDraft({ priority: v })}
               />
             }
           />
@@ -422,11 +469,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             onCancel={cancelEdit}
             display={<DueCell task={t} />}
             editor={
-              <DateTimePicker
-                size="xs"
-                clearable
-                value={draft?.dueTime ? new Date(draft.dueTime) : null}
-                onChange={(d) => patchDraft({ dueTime: d ? d.toISOString() : null })}
+              <DateEditor
+                defaultEndOfDay
+                value={draft?.dueTime ?? null}
+                onChange={(v) => patchDraft({ dueTime: v })}
               />
             }
           />
@@ -465,11 +511,9 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
               </>
             }
             editor={
-              <DateTimePicker
-                size="xs"
-                clearable
-                value={draft?.scheduledAt ? new Date(draft.scheduledAt) : null}
-                onChange={(d) => patchDraft({ scheduledAt: d ? d.toISOString() : null })}
+              <DateEditor
+                value={draft?.scheduledAt ?? null}
+                onChange={(v) => patchDraft({ scheduledAt: v })}
               />
             }
           />
@@ -528,16 +572,86 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     getSortedRowModel: getSortedRowModel(),
   });
 
+  // Editor for a single column in the inline add row (keyed by column id).
+  function renderAddCell(colId: string): ReactNode {
+    switch (colId) {
+      case 'categoryIds':
+        return (
+          <CategoriesEditor
+            value={addDraft.categoryIds ?? []}
+            onChange={(v) => patchAdd({ categoryIds: v })}
+            categories={categories}
+          />
+        );
+      case 'projectId':
+        return (
+          <ProjectEditor
+            value={addDraft.projectId ?? null}
+            onChange={(v) => patchAdd({ projectId: v })}
+            projects={projects}
+          />
+        );
+      case 'status':
+        return (
+          <StatusEditor value={addDraft.status} onChange={(v) => patchAdd({ status: v })} />
+        );
+      case 'title':
+        return (
+          <TitleEditor
+            autoFocus
+            required
+            value={addDraft.title}
+            onChange={(v) => patchAdd({ title: v })}
+            onEnter={saveAdd}
+          />
+        );
+      case 'priority':
+        return (
+          <PriorityEditor value={addDraft.priority} onChange={(v) => patchAdd({ priority: v })} />
+        );
+      case 'dueTime':
+        return (
+          <DateEditor
+            defaultEndOfDay
+            value={addDraft.dueTime ?? null}
+            onChange={(v) => patchAdd({ dueTime: v })}
+          />
+        );
+      case 'scheduledAt':
+        return (
+          <DateEditor
+            value={addDraft.scheduledAt ?? null}
+            onChange={(v) => patchAdd({ scheduledAt: v })}
+          />
+        );
+      default:
+        return null;
+    }
+  }
+
+  const visibleColCount = table.getVisibleLeafColumns().length;
+
   if (isLoading) return <Loader />;
   if (isError) return <Text c="red">Failed to load tasks.</Text>;
 
   return (
     <Stack gap="xs">
+      <Box ref={toolbarRef} className={classes.toolbar}>
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
           {tasks.length} tasks
         </Text>
-        <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
+        <Group gap="xs">
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconPlus size={14} />}
+            onClick={openAdd}
+            disabled={adding}
+          >
+            Add task
+          </Button>
+          <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
           <Menu.Target>
             <ActionIcon variant="default" aria-label="Columns">
               ☰
@@ -559,10 +673,12 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
                 </Menu.Item>
               ))}
           </Menu.Dropdown>
-        </Menu>
+          </Menu>
+        </Group>
       </Group>
+      </Box>
 
-      <Table striped highlightOnHover withTableBorder>
+      <Table striped highlightOnHover withTableBorder stickyHeader stickyHeaderOffset={toolbarHeight}>
         <Table.Thead>
           {table.getHeaderGroups().map((hg) => (
             <Table.Tr key={hg.id}>
@@ -584,6 +700,41 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
           ))}
         </Table.Thead>
         <Table.Tbody>
+          {adding && (
+            <>
+              <Table.Tr>
+                {table.getVisibleLeafColumns().map((col) => (
+                  <Table.Td key={col.id} data-no-row-toggle>
+                    {renderAddCell(col.id)}
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+              <Table.Tr>
+                <Table.Td colSpan={visibleColCount} data-no-row-toggle>
+                  <Stack gap="xs">
+                    <MarkdownEditor
+                      label="Description"
+                      value={addDraft.descriptionMd ?? ''}
+                      onChange={(v) => patchAdd({ descriptionMd: v })}
+                    />
+                    <Group justify="flex-end">
+                      <Button size="xs" variant="default" onClick={cancelAdd}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="xs"
+                        loading={createTask.isPending}
+                        disabled={!addDraft.title.trim()}
+                        onClick={saveAdd}
+                      >
+                        Save
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Table.Td>
+              </Table.Tr>
+            </>
+          )}
           {table.getRowModel().rows.map((row) => (
             <Fragment key={row.id}>
               <Table.Tr
