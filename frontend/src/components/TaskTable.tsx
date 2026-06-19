@@ -1,18 +1,34 @@
 import {
   ActionIcon,
   Badge,
+  Button,
   Group,
   Loader,
   Menu,
+  MultiSelect,
+  NumberInput,
+  Select,
   Stack,
   Switch,
   Table,
   Text,
+  TextInput,
   Tooltip,
 } from '@mantine/core';
+import { DateTimePicker } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconPencil,
+  IconX,
+} from '@tabler/icons-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { MarkdownView } from './MarkdownView';
+import classes from './TaskTable.module.css';
 import {
   createColumnHelper,
   flexRender,
@@ -31,6 +47,7 @@ import {
   useListProjects,
   useUpdateTask,
   type Task,
+  type TaskInput,
 } from '../api/generated/todoApi';
 import type { FilterAst } from '../lib/filterAst';
 import { StatusControl } from './StatusControl';
@@ -80,6 +97,61 @@ function DueCell({ task }: { task: Task }) {
   );
 }
 
+/** Editable task fields exposed for per-cell inline editing. */
+type EditableField = 'title' | 'priority' | 'dueTime' | 'scheduledAt' | 'categoryIds' | 'projectId';
+
+/**
+ * One table cell that flips between a read-only display and an inline editor.
+ * The pencil is revealed on cell hover (CSS); editing shows the editor with
+ * save/cancel. `data-no-row-toggle` keeps clicks from toggling row expansion.
+ */
+function EditableCell({
+  editing,
+  saving,
+  display,
+  editor,
+  onEdit,
+  onSave,
+  onCancel,
+}: {
+  editing: boolean;
+  saving: boolean;
+  display: ReactNode;
+  editor: ReactNode;
+  onEdit: () => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  if (editing) {
+    return (
+      <Group gap={4} wrap="nowrap" data-no-row-toggle>
+        {editor}
+        <ActionIcon size="sm" variant="subtle" color="green" aria-label="Save" loading={saving} onClick={onSave}>
+          <IconCheck size={16} />
+        </ActionIcon>
+        <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Cancel" onClick={onCancel}>
+          <IconX size={16} />
+        </ActionIcon>
+      </Group>
+    );
+  }
+  return (
+    <Group gap={4} wrap="nowrap" className={classes.editable}>
+      <span>{display}</span>
+      <ActionIcon
+        size="sm"
+        variant="subtle"
+        color="gray"
+        aria-label="Edit field"
+        className={classes.pencil}
+        onClick={onEdit}
+      >
+        <IconPencil size={14} />
+      </ActionIcon>
+    </Group>
+  );
+}
+
 interface Props {
   filter: FilterAst | null;
   layout: ViewLayout;
@@ -99,6 +171,50 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
+
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  function toggleExpanded(id: number) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // Per-cell inline edit: a hover-revealed pencil turns a single field into an
+  // input, edited against a draft and saved via the normal full-replace PATCH.
+  const [editingCell, setEditingCell] = useState<{ id: number; field: EditableField } | null>(null);
+  const [draft, setDraft] = useState<TaskInput | null>(null);
+
+  const isEditing = (id: number, field: EditableField) =>
+    editingCell?.id === id && editingCell.field === field;
+
+  function enterEdit(t: Task, field: EditableField) {
+    setEditingCell({ id: t.id, field });
+    setDraft(taskToInput(t));
+  }
+  function cancelEdit() {
+    setEditingCell(null);
+    setDraft(null);
+  }
+  function patchDraft(p: Partial<TaskInput>) {
+    setDraft((d) => (d ? { ...d, ...p } : d));
+  }
+  function saveEdit(id: number) {
+    if (!draft) return;
+    updateTask.mutate(
+      { id, data: draft },
+      {
+        onSuccess: () => {
+          invalidateTasks(qc);
+          notifications.show({ message: 'Task updated' });
+          cancelEdit();
+        },
+        onError: () => notifications.show({ color: 'red', message: 'Could not save' }),
+      },
+    );
+  }
 
   function markDone(t: Task) {
     updateTask.mutate(
@@ -131,64 +247,255 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     });
   }
 
+  function renderDetails(t: Task) {
+    return (
+      <Stack gap="sm">
+        {t.descriptionMd.trim() ? (
+          <MarkdownView>{t.descriptionMd}</MarkdownView>
+        ) : (
+          <Text c="dimmed" size="sm">
+            No description.
+          </Text>
+        )}
+        <Group gap="xs">
+          <Button size="xs" variant="light" onClick={() => onEdit(t)}>
+            Edit
+          </Button>
+          <Button size="xs" variant="light" onClick={() => onDuplicate(t)}>
+            Duplicate
+          </Button>
+          {t.status !== TaskStatus.DONE && (
+            <Button size="xs" variant="light" color="green" onClick={() => markDone(t)}>
+              Mark done
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="light"
+            component="a"
+            href={googleCalendarUrl(t)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Google Calendar
+          </Button>
+          <Button size="xs" variant="light" color="red" onClick={() => confirmDelete(t)}>
+            Delete
+          </Button>
+        </Group>
+      </Stack>
+    );
+  }
+
   const columns = [
+    columnHelper.display({
+      id: 'expander',
+      header: '',
+      cell: ({ row }) => (
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          aria-label={expanded.has(row.original.id) ? 'Collapse details' : 'Expand details'}
+          onClick={() => toggleExpanded(row.original.id)}
+        >
+          {expanded.has(row.original.id) ? (
+            <IconChevronDown size={16} />
+          ) : (
+            <IconChevronRight size={16} />
+          )}
+        </ActionIcon>
+      ),
+    }),
     columnHelper.accessor('categoryIds', {
       header: 'Categories',
       enableSorting: false,
-      cell: (c) => {
-        const ids = c.getValue() ?? [];
-        if (ids.length === 0) return '—';
-        return ids.map((id) => catName.get(id) ?? '?').join(', ');
+      cell: ({ row }) => {
+        const t = row.original;
+        const ids = t.categoryIds ?? [];
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'categoryIds')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'categoryIds')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
+            editor={
+              <MultiSelect
+                size="xs"
+                searchable
+                data={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+                value={(draft?.categoryIds ?? []).map(String)}
+                onChange={(v) => patchDraft({ categoryIds: v.map(Number) })}
+              />
+            }
+          />
+        );
       },
     }),
     columnHelper.accessor('projectId', {
       header: 'Project',
-      cell: (c) => (c.getValue() ? (projName.get(c.getValue()!) ?? '—') : '—'),
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'projectId')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'projectId')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
+            editor={
+              <Select
+                size="xs"
+                clearable
+                searchable
+                data={projects.map((p) => ({ value: String(p.id), label: p.name }))}
+                value={draft?.projectId != null ? String(draft.projectId) : null}
+                onChange={(v) => patchDraft({ projectId: v ? Number(v) : null })}
+              />
+            }
+          />
+        );
+      },
     }),
     columnHelper.accessor('status', {
       header: 'Status',
       cell: ({ row }) => <StatusControl task={row.original} />,
     }),
-    columnHelper.accessor('title', { header: 'Title' }),
-    columnHelper.accessor('priority', { header: 'Priority' }),
+    columnHelper.accessor('title', {
+      header: 'Title',
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'title')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'title')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={t.title}
+            editor={
+              <TextInput
+                size="xs"
+                autoFocus
+                value={draft?.title ?? ''}
+                onChange={(e) => patchDraft({ title: e.currentTarget.value })}
+                onKeyDown={(e) => e.key === 'Enter' && saveEdit(t.id)}
+              />
+            }
+          />
+        );
+      },
+    }),
+    columnHelper.accessor('priority', {
+      header: 'Priority',
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'priority')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'priority')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={t.priority}
+            editor={
+              <NumberInput
+                size="xs"
+                w={70}
+                min={0}
+                max={3}
+                clampBehavior="strict"
+                value={draft?.priority ?? 0}
+                onChange={(v) => patchDraft({ priority: typeof v === 'number' ? v : 0 })}
+              />
+            }
+          />
+        );
+      },
+    }),
     columnHelper.accessor('dueTime', {
       header: 'Due',
-      cell: ({ row }) => <DueCell task={row.original} />,
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'dueTime')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'dueTime')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={<DueCell task={t} />}
+            editor={
+              <DateTimePicker
+                size="xs"
+                clearable
+                value={draft?.dueTime ? new Date(draft.dueTime) : null}
+                onChange={(d) => patchDraft({ dueTime: d ? d.toISOString() : null })}
+              />
+            }
+          />
+        );
+      },
     }),
     columnHelper.accessor('scheduledAt', {
       header: 'Scheduled',
-      cell: (c) => formatDateTimeShort(c.getValue()),
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <EditableCell
+            editing={isEditing(t.id, 'scheduledAt')}
+            saving={updateTask.isPending}
+            onEdit={() => enterEdit(t, 'scheduledAt')}
+            onSave={() => saveEdit(t.id)}
+            onCancel={cancelEdit}
+            display={formatDateTimeShort(t.scheduledAt)}
+            editor={
+              <DateTimePicker
+                size="xs"
+                clearable
+                value={draft?.scheduledAt ? new Date(draft.scheduledAt) : null}
+                onChange={(d) => patchDraft({ scheduledAt: d ? d.toISOString() : null })}
+              />
+            }
+          />
+        );
+      },
     }),
     columnHelper.display({
       id: 'actions',
       header: '',
-      cell: ({ row }) => (
-        <Menu position="bottom-end" withinPortal>
-          <Menu.Target>
-            <ActionIcon variant="subtle" aria-label="Actions">
-              ⋯
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Item onClick={() => onEdit(row.original)}>Edit</Menu.Item>
-            <Menu.Item onClick={() => onDuplicate(row.original)}>Duplicate</Menu.Item>
-            {row.original.status !== TaskStatus.DONE && (
-              <Menu.Item onClick={() => markDone(row.original)}>Mark done</Menu.Item>
-            )}
-            <Menu.Item
-              component="a"
-              href={googleCalendarUrl(row.original)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Add to Google Calendar
-            </Menu.Item>
-            <Menu.Item color="red" onClick={() => confirmDelete(row.original)}>
-              Delete
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
-      ),
+      cell: ({ row }) => {
+        const t = row.original;
+        return (
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon variant="subtle" aria-label="Actions">
+                ⋯
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => onEdit(t)}>Edit…</Menu.Item>
+              <Menu.Item onClick={() => onDuplicate(t)}>Duplicate</Menu.Item>
+              {t.status !== TaskStatus.DONE && (
+                <Menu.Item onClick={() => markDone(t)}>Mark done</Menu.Item>
+              )}
+              <Menu.Item
+                component="a"
+                href={googleCalendarUrl(t)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Add to Google Calendar
+              </Menu.Item>
+              <Menu.Item color="red" onClick={() => confirmDelete(t)}>
+                Delete
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        );
+      },
     }),
   ];
 
@@ -234,7 +541,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             <Menu.Label>Columns</Menu.Label>
             {table
               .getAllLeafColumns()
-              .filter((col) => col.id !== 'actions')
+              .filter((col) => col.id !== 'actions' && col.id !== 'expander')
               .map((col) => (
                 <Menu.Item key={col.id}>
                   <Switch
@@ -272,16 +579,36 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         </Table.Thead>
         <Table.Tbody>
           {table.getRowModel().rows.map((row) => (
-            <Table.Tr
-              key={row.id}
-              style={row.original.status === TaskStatus.DONE ? { opacity: 0.5 } : undefined}
-            >
-              {row.getVisibleCells().map((cell) => (
-                <Table.Td key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </Table.Td>
-              ))}
-            </Table.Tr>
+            <Fragment key={row.id}>
+              <Table.Tr
+                className={classes.clickableRow}
+                onClick={(e) => {
+                  // Toggle expansion unless the click landed on an interactive control.
+                  if (
+                    (e.target as HTMLElement).closest(
+                      'button, a, input, textarea, [data-no-row-toggle]',
+                    )
+                  ) {
+                    return;
+                  }
+                  toggleExpanded(row.original.id);
+                }}
+                style={row.original.status === TaskStatus.DONE ? { opacity: 0.5 } : undefined}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <Table.Td key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+              {expanded.has(row.original.id) && (
+                <Table.Tr>
+                  <Table.Td colSpan={row.getVisibleCells().length} bg="var(--mantine-color-default-hover)">
+                    {renderDetails(row.original)}
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Fragment>
           ))}
         </Table.Tbody>
       </Table>
