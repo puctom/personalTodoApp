@@ -27,7 +27,7 @@ import {
 } from '@tabler/icons-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { AddTaskRow } from './AddTaskRow';
-import { MarkdownView } from './MarkdownView';
+import { TaskDescriptionField } from './TaskDescriptionField';
 import {
   CategoriesEditor,
   DateEditor,
@@ -260,13 +260,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
   function renderDetails(t: Task) {
     return (
       <Stack gap="sm">
-        {t.descriptionMd.trim() ? (
-          <MarkdownView>{t.descriptionMd}</MarkdownView>
-        ) : (
-          <Text c="dimmed" size="sm">
-            No description.
-          </Text>
-        )}
+        <TaskDescriptionField
+          value={t.descriptionMd}
+          onSave={(md) => saveField(t, { descriptionMd: md })}
+        />
         <Group gap="xs">
           <Button size="xs" variant="light" onClick={() => onEdit(t)}>
             Edit
