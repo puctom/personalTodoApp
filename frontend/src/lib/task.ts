@@ -29,6 +29,21 @@ export const URGENCY_META: Record<Urgency, { label: string; color: string; symbo
   'long-shot': { label: 'Long shot', color: 'gray', symbol: 'LS' },
 };
 
+/**
+ * Mantine input `styles` that tint a field with a theme color, so the due editors
+ * echo the coloured urgency badges shown in the table. `undefined` → no tint.
+ */
+export function tintInputStyles(color: string | undefined) {
+  if (!color) return undefined;
+  return {
+    input: {
+      color: `var(--mantine-color-${color}-8)`,
+      backgroundColor: `var(--mantine-color-${color}-0)`,
+      borderColor: `var(--mantine-color-${color}-4)`,
+    },
+  };
+}
+
 /** Map a Task to the full-replace TaskInput (PATCH sends every editable field). */
 export function taskToInput(t: Task): TaskInput {
   return {

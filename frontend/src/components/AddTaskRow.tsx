@@ -110,6 +110,7 @@ export function AddTaskRow({
         return (
           <DateEditor
             defaultEndOfDay
+            urgency
             value={draft.dueTime ?? null}
             onChange={(v) => patch({ dueTime: v })}
           />

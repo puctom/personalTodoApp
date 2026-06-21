@@ -1,4 +1,4 @@
-import { Button, Group, Modal, NumberInput, Select, Stack, TextInput } from '@mantine/core';
+import { Button, Group, Modal, NumberInput, Stack, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,8 +20,9 @@ import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
 import { CreatableMultiSelect } from './CreatableMultiSelect';
 import { MarkdownEditor } from './MarkdownEditor';
+import { StatusEditor } from './TaskFieldEditors';
 import { TaskLinksSection } from './TaskLinksSection';
-import { calendarLinkProps } from '../lib/task';
+import { calendarLinkProps, tintInputStyles, URGENCY_META, urgencyOf } from '../lib/task';
 
 interface Props {
   opened: boolean;
@@ -150,13 +151,7 @@ export function TaskFormModal({ opened, onClose, task, duplicate = false }: Prop
           onChange={(e) => setTitle(e.currentTarget.value)}
         />
         <Group grow>
-          <Select
-            label="Status"
-            value={status}
-            onChange={(v) => setStatus((v as TaskStatus) ?? TaskStatus.TODO)}
-            data={Object.values(TaskStatus).map((s) => ({ value: s, label: s }))}
-            allowDeselect={false}
-          />
+          <StatusEditor label="Status" size="sm" value={status} onChange={setStatus} />
           <NumberInput
             label="Priority"
             value={priority}
@@ -174,6 +169,11 @@ export function TaskFormModal({ opened, onClose, task, duplicate = false }: Prop
             value={dueTime}
             onChange={handleDueChange}
             placeholder="No deadline"
+            styles={
+              dueTime
+                ? tintInputStyles(URGENCY_META[urgencyOf(dueTime.toISOString())].color)
+                : undefined
+            }
           />
           <DateTimePicker
             label="Scheduled"

@@ -1,26 +1,7 @@
 import { ActionIcon, Tooltip } from '@mantine/core';
-import {
-  IconArrowRight,
-  IconCalendarX,
-  IconSquare,
-  IconSquareCheckFilled,
-  type Icon,
-} from '@tabler/icons-react';
 import { useSetTaskStatus } from '../api/hooks';
 import { TaskStatus, type Task } from '../api/generated/todoApi';
-
-interface StatusMeta {
-  Icon: Icon;
-  color: string;
-  label: string;
-}
-
-const STATUS_META: Record<TaskStatus, StatusMeta> = {
-  [TaskStatus.TODO]: { Icon: IconSquare, color: 'red', label: 'To do' },
-  [TaskStatus.DONE]: { Icon: IconSquareCheckFilled, color: 'green', label: 'Done' },
-  [TaskStatus.IN_PROGRESS]: { Icon: IconArrowRight, color: 'orange', label: 'In progress' },
-  [TaskStatus.CANCELLED]: { Icon: IconCalendarX, color: 'dark', label: 'Cancelled' },
-};
+import { STATUS_META } from '../lib/status';
 
 /** Click order through the four statuses (loops back to the start). */
 const STATUS_CYCLE: TaskStatus[] = [

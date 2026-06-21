@@ -1,6 +1,8 @@
-import { MultiSelect, NumberInput, Select, TextInput } from '@mantine/core';
+import { Group, MultiSelect, NumberInput, Select, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { TaskStatus, type Category, type Project } from '../api/generated/todoApi';
+import { STATUS_META, STATUS_ORDER } from '../lib/status';
+import { tintInputStyles, URGENCY_META, urgencyOf } from '../lib/task';
 
 /**
  * Small, controlled field editors shared by the table's inline cell-edit and the
@@ -59,16 +61,21 @@ export function DateEditor({
   value,
   onChange,
   defaultEndOfDay,
+  urgency,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
   /** When a date is first picked (no prior value), default the time to 23:59. */
   defaultEndOfDay?: boolean;
+  /** Tint the input by the value's urgency (matches the table's due column). */
+  urgency?: boolean;
 }) {
+  const styles = urgency && value ? tintInputStyles(URGENCY_META[urgencyOf(value)].color) : undefined;
   return (
     <DateTimePicker
       size="xs"
       clearable
+      styles={styles}
       value={value ? new Date(value) : null}
       onChange={(d) => {
         if (!d) {
@@ -126,27 +133,38 @@ export function ProjectEditor({
   );
 }
 
-const STATUS_OPTIONS = [
-  { value: TaskStatus.TODO, label: 'To do' },
-  { value: TaskStatus.IN_PROGRESS, label: 'In progress' },
-  { value: TaskStatus.DONE, label: 'Done' },
-  { value: TaskStatus.CANCELLED, label: 'Cancelled' },
-];
+/** The status's coloured table icon, for use in the picker value + options. */
+function StatusIcon({ status, size = 16 }: { status: TaskStatus; size?: number }) {
+  const { Icon, color } = STATUS_META[status];
+  return <Icon size={size} color={`var(--mantine-color-${color}-6)`} />;
+}
 
 export function StatusEditor({
   value,
   onChange,
+  label,
+  size = 'xs',
 }: {
   value: TaskStatus;
   onChange: (v: TaskStatus) => void;
+  label?: string;
+  size?: string;
 }) {
   return (
     <Select
-      size="xs"
+      size={size}
+      label={label}
       allowDeselect={false}
-      data={STATUS_OPTIONS}
+      leftSection={<StatusIcon status={value} />}
+      data={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_META[s].label }))}
       value={value}
       onChange={(v) => v && onChange(v as TaskStatus)}
+      renderOption={({ option }) => (
+        <Group gap="xs" wrap="nowrap">
+          <StatusIcon status={option.value as TaskStatus} />
+          {STATUS_META[option.value as TaskStatus].label}
+        </Group>
+      )}
     />
   );
 }

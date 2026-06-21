@@ -383,7 +383,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             value={t.dueTime ?? null}
             display={<DueCell task={t} />}
             onSave={(v) => saveField(t, { dueTime: v })}
-            renderEditor={(d, set) => <DateEditor defaultEndOfDay value={d} onChange={set} />}
+            renderEditor={(d, set) => <DateEditor defaultEndOfDay urgency value={d} onChange={set} />}
           />
         );
       },
