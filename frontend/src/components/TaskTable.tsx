@@ -26,14 +26,13 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { Fragment, useState, type ReactNode } from 'react';
-import { MarkdownEditor } from './MarkdownEditor';
+import { AddTaskRow } from './AddTaskRow';
 import { MarkdownView } from './MarkdownView';
 import {
   CategoriesEditor,
   DateEditor,
   PriorityEditor,
   ProjectEditor,
-  StatusEditor,
   TitleEditor,
 } from './TaskFieldEditors';
 import classes from './TaskTable.module.css';
@@ -50,7 +49,6 @@ import {
 import { invalidateTasks, useFilteredTasks } from '../api/hooks';
 import {
   TaskStatus,
-  useCreateTask,
   useDeleteTask,
   useListCategories,
   useListProjects,
@@ -70,21 +68,6 @@ import {
 } from '../lib/task';
 
 const columnHelper = createColumnHelper<Task>();
-
-function blankTaskInput(): TaskInput {
-  return {
-    title: '',
-    descriptionMd: '',
-    location: null,
-    status: TaskStatus.TODO,
-    priority: 0,
-    dueTime: null,
-    scheduledAt: null,
-    estimateMinutes: null,
-    categoryIds: [],
-    projectId: null,
-  };
-}
 
 /**
  * Due date with its urgency folded in (no separate column). Overdue colours the
@@ -121,39 +104,58 @@ function DueCell({ task }: { task: Task }) {
   );
 }
 
-/** Editable task fields exposed for per-cell inline editing. */
-type EditableField = 'title' | 'priority' | 'dueTime' | 'scheduledAt' | 'categoryIds' | 'projectId';
-
 /**
  * One table cell that flips between a read-only display and an inline editor.
- * The pencil is revealed on cell hover (CSS); editing shows the editor with
- * save/cancel. `data-no-row-toggle` keeps clicks from toggling row expansion.
+ * It owns the in-progress draft locally, so typing only re-renders this cell —
+ * never the whole table. The pencil is revealed on cell hover (CSS); editing
+ * shows the editor with save/cancel. `data-no-row-toggle` keeps clicks from
+ * toggling row expansion.
  */
-function EditableCell({
-  editing,
-  saving,
+function EditableCell<T>({
+  value,
   display,
-  editor,
-  onEdit,
   onSave,
-  onCancel,
+  renderEditor,
 }: {
-  editing: boolean;
-  saving: boolean;
+  value: T;
   display: ReactNode;
-  editor: ReactNode;
-  onEdit: () => void;
-  onSave: () => void;
-  onCancel: () => void;
+  onSave: (draft: T) => Promise<unknown> | void;
+  renderEditor: (draft: T, setDraft: (v: T) => void, save: () => void) => ReactNode;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<T>(value);
+
+  function start() {
+    setDraft(value);
+    setEditing(true);
+  }
+  async function save() {
+    setBusy(true);
+    try {
+      await onSave(draft);
+      setEditing(false);
+    } catch {
+      // Keep editing so the user can retry; onSave surfaces the error toast.
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (editing) {
     return (
       <Group gap={4} wrap="nowrap" data-no-row-toggle>
-        {editor}
-        <ActionIcon size="sm" variant="subtle" color="green" aria-label="Save" loading={saving} onClick={onSave}>
+        {renderEditor(draft, setDraft, save)}
+        <ActionIcon size="sm" variant="subtle" color="green" aria-label="Save" loading={busy} onClick={save}>
           <IconCheck size={16} />
         </ActionIcon>
-        <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Cancel" onClick={onCancel}>
+        <ActionIcon
+          size="sm"
+          variant="subtle"
+          color="gray"
+          aria-label="Cancel"
+          onClick={() => setEditing(false)}
+        >
           <IconX size={16} />
         </ActionIcon>
       </Group>
@@ -168,7 +170,7 @@ function EditableCell({
         color="gray"
         aria-label="Edit field"
         className={classes.pencil}
-        onClick={onEdit}
+        onClick={start}
       >
         <IconPencil size={14} />
       </ActionIcon>
@@ -197,39 +199,9 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
-  const createTask = useCreateTask();
 
-  // Inline add: a toolbar button reveals a blank row at the top of the body;
-  // saving creates the task, which then sorts into its natural position.
+  // Inline add: a toolbar button reveals a blank AddTaskRow at the top of the body.
   const [adding, setAdding] = useState(false);
-  const [addDraft, setAddDraft] = useState<TaskInput>(blankTaskInput);
-
-  function openAdd() {
-    setAddDraft(blankTaskInput());
-    setAdding(true);
-  }
-  function cancelAdd() {
-    setAdding(false);
-    setAddDraft(blankTaskInput());
-  }
-  function patchAdd(p: Partial<TaskInput>) {
-    setAddDraft((d) => ({ ...d, ...p }));
-  }
-  function saveAdd() {
-    const title = addDraft.title.trim();
-    if (!title) return;
-    createTask.mutate(
-      { data: { ...addDraft, title } },
-      {
-        onSuccess: () => {
-          invalidateTasks(qc);
-          notifications.show({ message: 'Task created' });
-          cancelAdd();
-        },
-        onError: () => notifications.show({ color: 'red', message: 'Could not create task' }),
-      },
-    );
-  }
 
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   function toggleExpanded(id: number) {
@@ -241,38 +213,17 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     });
   }
 
-  // Per-cell inline edit: a hover-revealed pencil turns a single field into an
-  // input, edited against a draft and saved via the normal full-replace PATCH.
-  const [editingCell, setEditingCell] = useState<{ id: number; field: EditableField } | null>(null);
-  const [draft, setDraft] = useState<TaskInput | null>(null);
-
-  const isEditing = (id: number, field: EditableField) =>
-    editingCell?.id === id && editingCell.field === field;
-
-  function enterEdit(t: Task, field: EditableField) {
-    setEditingCell({ id: t.id, field });
-    setDraft(taskToInput(t));
-  }
-  function cancelEdit() {
-    setEditingCell(null);
-    setDraft(null);
-  }
-  function patchDraft(p: Partial<TaskInput>) {
-    setDraft((d) => (d ? { ...d, ...p } : d));
-  }
-  function saveEdit(id: number) {
-    if (!draft) return;
-    updateTask.mutate(
-      { id, data: draft },
-      {
-        onSuccess: () => {
-          invalidateTasks(qc);
-          notifications.show({ message: 'Task updated' });
-          cancelEdit();
-        },
-        onError: () => notifications.show({ color: 'red', message: 'Could not save' }),
-      },
-    );
+  // Save a single edited field by re-sending the whole task (PATCH is full-replace).
+  // Returns a promise so EditableCell can stay open until the save resolves.
+  async function saveField(t: Task, patch: Partial<TaskInput>) {
+    try {
+      await updateTask.mutateAsync({ id: t.id, data: { ...taskToInput(t), ...patch } });
+      invalidateTasks(qc);
+      notifications.show({ message: 'Task updated' });
+    } catch (e) {
+      notifications.show({ color: 'red', message: 'Could not save' });
+      throw e;
+    }
   }
 
   function markDone(t: Task) {
@@ -365,20 +316,13 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         const t = row.original;
         const ids = t.categoryIds ?? [];
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'categoryIds')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'categoryIds')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<number[]>
+            value={ids}
             display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
-            editor={
-              <CategoriesEditor
-                value={draft?.categoryIds ?? []}
-                onChange={(v) => patchDraft({ categoryIds: v })}
-                categories={categories}
-              />
-            }
+            onSave={(v) => saveField(t, { categoryIds: v })}
+            renderEditor={(d, set) => (
+              <CategoriesEditor value={d} onChange={set} categories={categories} />
+            )}
           />
         );
       },
@@ -388,20 +332,13 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       cell: ({ row }) => {
         const t = row.original;
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'projectId')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'projectId')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<number | null>
+            value={t.projectId ?? null}
             display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
-            editor={
-              <ProjectEditor
-                value={draft?.projectId ?? null}
-                onChange={(v) => patchDraft({ projectId: v })}
-                projects={projects}
-              />
-            }
+            onSave={(v) => saveField(t, { projectId: v })}
+            renderEditor={(d, set) => (
+              <ProjectEditor value={d} onChange={set} projects={projects} />
+            )}
           />
         );
       },
@@ -415,21 +352,13 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       cell: ({ row }) => {
         const t = row.original;
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'title')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'title')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<string>
+            value={t.title}
             display={t.title}
-            editor={
-              <TitleEditor
-                autoFocus
-                value={draft?.title ?? ''}
-                onChange={(v) => patchDraft({ title: v })}
-                onEnter={() => saveEdit(t.id)}
-              />
-            }
+            onSave={(v) => saveField(t, { title: v })}
+            renderEditor={(d, set, save) => (
+              <TitleEditor autoFocus value={d} onChange={set} onEnter={save} />
+            )}
           />
         );
       },
@@ -439,19 +368,11 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       cell: ({ row }) => {
         const t = row.original;
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'priority')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'priority')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<number>
+            value={t.priority}
             display={t.priority}
-            editor={
-              <PriorityEditor
-                value={draft?.priority ?? 0}
-                onChange={(v) => patchDraft({ priority: v })}
-              />
-            }
+            onSave={(v) => saveField(t, { priority: v })}
+            renderEditor={(d, set) => <PriorityEditor value={d} onChange={set} />}
           />
         );
       },
@@ -461,20 +382,11 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       cell: ({ row }) => {
         const t = row.original;
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'dueTime')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'dueTime')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<string | null>
+            value={t.dueTime ?? null}
             display={<DueCell task={t} />}
-            editor={
-              <DateEditor
-                defaultEndOfDay
-                value={draft?.dueTime ?? null}
-                onChange={(v) => patchDraft({ dueTime: v })}
-              />
-            }
+            onSave={(v) => saveField(t, { dueTime: v })}
+            renderEditor={(d, set) => <DateEditor defaultEndOfDay value={d} onChange={set} />}
           />
         );
       },
@@ -484,12 +396,8 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       cell: ({ row }) => {
         const t = row.original;
         return (
-          <EditableCell
-            editing={isEditing(t.id, 'scheduledAt')}
-            saving={updateTask.isPending}
-            onEdit={() => enterEdit(t, 'scheduledAt')}
-            onSave={() => saveEdit(t.id)}
-            onCancel={cancelEdit}
+          <EditableCell<string | null>
+            value={t.scheduledAt ?? null}
             display={
               <>
                 {formatDateTimeShort(t.scheduledAt)}
@@ -510,12 +418,8 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
                 )}
               </>
             }
-            editor={
-              <DateEditor
-                value={draft?.scheduledAt ?? null}
-                onChange={(v) => patchDraft({ scheduledAt: v })}
-              />
-            }
+            onSave={(v) => saveField(t, { scheduledAt: v })}
+            renderEditor={(d, set) => <DateEditor value={d} onChange={set} />}
           />
         );
       },
@@ -572,63 +476,6 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     getSortedRowModel: getSortedRowModel(),
   });
 
-  // Editor for a single column in the inline add row (keyed by column id).
-  function renderAddCell(colId: string): ReactNode {
-    switch (colId) {
-      case 'categoryIds':
-        return (
-          <CategoriesEditor
-            value={addDraft.categoryIds ?? []}
-            onChange={(v) => patchAdd({ categoryIds: v })}
-            categories={categories}
-          />
-        );
-      case 'projectId':
-        return (
-          <ProjectEditor
-            value={addDraft.projectId ?? null}
-            onChange={(v) => patchAdd({ projectId: v })}
-            projects={projects}
-          />
-        );
-      case 'status':
-        return (
-          <StatusEditor value={addDraft.status} onChange={(v) => patchAdd({ status: v })} />
-        );
-      case 'title':
-        return (
-          <TitleEditor
-            autoFocus
-            required
-            value={addDraft.title}
-            onChange={(v) => patchAdd({ title: v })}
-            onEnter={saveAdd}
-          />
-        );
-      case 'priority':
-        return (
-          <PriorityEditor value={addDraft.priority} onChange={(v) => patchAdd({ priority: v })} />
-        );
-      case 'dueTime':
-        return (
-          <DateEditor
-            defaultEndOfDay
-            value={addDraft.dueTime ?? null}
-            onChange={(v) => patchAdd({ dueTime: v })}
-          />
-        );
-      case 'scheduledAt':
-        return (
-          <DateEditor
-            value={addDraft.scheduledAt ?? null}
-            onChange={(v) => patchAdd({ scheduledAt: v })}
-          />
-        );
-      default:
-        return null;
-    }
-  }
-
   const visibleColCount = table.getVisibleLeafColumns().length;
 
   if (isLoading) return <Loader />;
@@ -646,7 +493,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             size="xs"
             variant="light"
             leftSection={<IconPlus size={14} />}
-            onClick={openAdd}
+            onClick={() => setAdding(true)}
             disabled={adding}
           >
             Add task
@@ -701,39 +548,13 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         </Table.Thead>
         <Table.Tbody>
           {adding && (
-            <>
-              <Table.Tr>
-                {table.getVisibleLeafColumns().map((col) => (
-                  <Table.Td key={col.id} data-no-row-toggle>
-                    {renderAddCell(col.id)}
-                  </Table.Td>
-                ))}
-              </Table.Tr>
-              <Table.Tr>
-                <Table.Td colSpan={visibleColCount} data-no-row-toggle>
-                  <Stack gap="xs">
-                    <MarkdownEditor
-                      label="Description"
-                      value={addDraft.descriptionMd ?? ''}
-                      onChange={(v) => patchAdd({ descriptionMd: v })}
-                    />
-                    <Group justify="flex-end">
-                      <Button size="xs" variant="default" onClick={cancelAdd}>
-                        Cancel
-                      </Button>
-                      <Button
-                        size="xs"
-                        loading={createTask.isPending}
-                        disabled={!addDraft.title.trim()}
-                        onClick={saveAdd}
-                      >
-                        Save
-                      </Button>
-                    </Group>
-                  </Stack>
-                </Table.Td>
-              </Table.Tr>
-            </>
+            <AddTaskRow
+              columnIds={table.getVisibleLeafColumns().map((c) => c.id)}
+              colSpan={visibleColCount}
+              categories={categories}
+              projects={projects}
+              onClose={() => setAdding(false)}
+            />
           )}
           {table.getRowModel().rows.map((row) => (
             <Fragment key={row.id}>
