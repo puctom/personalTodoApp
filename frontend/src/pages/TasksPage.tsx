@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { SavedView, Task } from '../api/generated/todoApi';
 import { FilterPanel } from '../components/FilterPanel';
 import { HomeViews } from '../components/HomeViews';
+import { ImportExportButtons } from '../components/ImportExportButtons';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { SaveViewModal } from '../components/SaveViewModal';
 import { TaskFormModal } from '../components/TaskFormModal';
@@ -63,6 +64,7 @@ export function TasksPage() {
   return (
     <>
       <Group justify="flex-end" mb="md">
+        <ImportExportButtons />
         <Button variant="default" onClick={() => setTemplatesOpened(true)}>
           Manage presets
         </Button>

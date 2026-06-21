@@ -1,7 +1,9 @@
 package app.todo.task;
 
 import app.todo.api.TasksApi;
+import app.todo.api.model.ImportResult;
 import app.todo.api.model.Task;
+import app.todo.api.model.TaskExport;
 import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskLinkInput;
 import app.todo.api.model.TaskQuery;
@@ -18,12 +20,17 @@ public class TaskController implements TasksApi {
 
   private final TaskService taskService;
   private final TaskLinkService taskLinkService;
+  private final TaskTransferService taskTransferService;
   private final ObjectMapper objectMapper;
 
   public TaskController(
-      TaskService taskService, TaskLinkService taskLinkService, ObjectMapper objectMapper) {
+      TaskService taskService,
+      TaskLinkService taskLinkService,
+      TaskTransferService taskTransferService,
+      ObjectMapper objectMapper) {
     this.taskService = taskService;
     this.taskLinkService = taskLinkService;
+    this.taskTransferService = taskTransferService;
     this.objectMapper = objectMapper;
   }
 
@@ -55,6 +62,16 @@ public class TaskController implements TasksApi {
   public ResponseEntity<Void> deleteTask(Long id) {
     taskService.softDelete(id);
     return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<TaskExport> exportTasks() {
+    return ResponseEntity.ok(taskTransferService.export());
+  }
+
+  @Override
+  public ResponseEntity<ImportResult> importTasks(TaskExport taskExport) {
+    return ResponseEntity.ok(taskTransferService.importBundle(taskExport));
   }
 
   @Override

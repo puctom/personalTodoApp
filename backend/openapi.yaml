@@ -161,6 +161,42 @@ paths:
         "404":
           description: Link not found
 
+  /api/tasks/export:
+    get:
+      operationId: exportTasks
+      tags: [tasks]
+      summary: Export all active tasks (with categories, projects, and links) as a portable bundle
+      responses:
+        "200":
+          description: Export bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskExport"
+
+  /api/tasks/import:
+    post:
+      operationId: importTasks
+      tags: [tasks]
+      summary: >
+        Import a bundle, appending its tasks and creating any missing
+        categories/projects (matched by name). Returns a count summary.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskExport"
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+        "400":
+          description: Invalid or unsupported bundle
+
   /api/categories:
     get:
       operationId: listCategories
@@ -779,5 +815,136 @@ components:
           format: int64
           nullable: true
         position:
+          type: integer
+          format: int32
+
+    TaskExport:
+      type: object
+      description: >
+        Portable bundle of the user's active tasks for backup/transfer.
+        Categories and projects are referenced by name so an import can match
+        existing ones or create them. Links reference tasks by their index in
+        `tasks`.
+      required: [version, categories, projects, tasks, links]
+      properties:
+        version:
+          type: integer
+          format: int32
+          description: Bundle schema version (currently 1).
+        exportedAt:
+          type: string
+          format: date-time
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportCategory"
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportProject"
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportTask"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportLink"
+
+    ExportCategory:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+
+    ExportProject:
+      type: object
+      required: [name, archived]
+      properties:
+        name:
+          type: string
+        archived:
+          type: boolean
+        categoryNames:
+          type: array
+          description: Names of the project's implied categories (ADR-0011).
+          items:
+            type: string
+
+    ExportTask:
+      type: object
+      required: [title, status, priority]
+      properties:
+        title:
+          type: string
+        descriptionMd:
+          type: string
+        location:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          format: int32
+        dueTime:
+          type: string
+          format: date-time
+          nullable: true
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+        estimateMinutes:
+          type: integer
+          format: int32
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        categoryNames:
+          type: array
+          items:
+            type: string
+        projectName:
+          type: string
+          nullable: true
+
+    ExportLink:
+      type: object
+      description: A relates-to link between two tasks, by their index in `tasks`.
+      required: [fromIndex, toIndex]
+      properties:
+        fromIndex:
+          type: integer
+          format: int32
+        toIndex:
+          type: integer
+          format: int32
+
+    ImportResult:
+      type: object
+      required: [importedTasks, createdCategories, createdProjects, importedLinks]
+      properties:
+        importedTasks:
+          type: integer
+          format: int32
+        createdCategories:
+          type: integer
+          format: int32
+        createdProjects:
+          type: integer
+          format: int32
+        importedLinks:
           type: integer
           format: int32
