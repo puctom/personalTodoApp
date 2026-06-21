@@ -70,6 +70,32 @@ import {
 const columnHelper = createColumnHelper<Task>();
 
 /**
+ * Column widths (table-layout: fixed). Every column except Title is a fixed px
+ * width; Title is left out so it absorbs the remaining space and stays the
+ * largest column. Category/Project text clamps with ellipsis past their width.
+ * Tune the px values here.
+ */
+const COLUMN_WIDTHS: Record<string, string> = {
+  expander: '36px',
+  categoryIds: '150px',
+  projectId: '150px',
+  status: '72px',
+  // title: omitted on purpose → takes the remaining width (>= TITLE_MIN_PX)
+  priority: '80px',
+  dueTime: '140px',
+  scheduledAt: '140px',
+  actions: '48px',
+};
+
+/**
+ * The table never shrinks below the sum of the fixed columns plus a Title floor;
+ * narrower viewports scroll horizontally instead of collapsing Title to nothing.
+ */
+const TITLE_MIN_PX = 240;
+const TABLE_MIN_WIDTH =
+  Object.values(COLUMN_WIDTHS).reduce((sum, w) => sum + parseInt(w, 10), 0) + TITLE_MIN_PX;
+
+/**
  * Due date with its urgency folded in (no separate column). Overdue colours the
  * whole date; the others append a small symbol badge. Full label on hover.
  */
@@ -116,11 +142,14 @@ function EditableCell<T>({
   display,
   onSave,
   renderEditor,
+  clamp,
 }: {
   value: T;
   display: ReactNode;
   onSave: (draft: T) => Promise<unknown> | void;
   renderEditor: (draft: T, setDraft: (v: T) => void, save: () => void) => ReactNode;
+  /** Clamp the display to ~2 lines with ellipsis (for long Category/Project text). */
+  clamp?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -146,7 +175,14 @@ function EditableCell<T>({
     return (
       <Group gap={4} wrap="nowrap" data-no-row-toggle>
         {renderEditor(draft, setDraft, save)}
-        <ActionIcon size="sm" variant="subtle" color="green" aria-label="Save" loading={busy} onClick={save}>
+        <ActionIcon
+          size="sm"
+          variant="subtle"
+          color="green"
+          aria-label="Save"
+          loading={busy}
+          onClick={save}
+        >
           <IconCheck size={16} />
         </ActionIcon>
         <ActionIcon
@@ -163,7 +199,7 @@ function EditableCell<T>({
   }
   return (
     <Group gap={4} wrap="nowrap" className={classes.editable}>
-      <span>{display}</span>
+      <span className={clamp ? classes.clamp : undefined}>{display}</span>
       <ActionIcon
         size="sm"
         variant="subtle"
@@ -314,6 +350,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         const ids = t.categoryIds ?? [];
         return (
           <EditableCell<number[]>
+            clamp
             value={ids}
             display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
             onSave={(v) => saveField(t, { categoryIds: v })}
@@ -330,6 +367,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         const t = row.original;
         return (
           <EditableCell<number | null>
+            clamp
             value={t.projectId ?? null}
             display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
             onSave={(v) => saveField(t, { projectId: v })}
@@ -383,7 +421,9 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             value={t.dueTime ?? null}
             display={<DueCell task={t} />}
             onSave={(v) => saveField(t, { dueTime: v })}
-            renderEditor={(d, set) => <DateEditor defaultEndOfDay urgency value={d} onChange={set} />}
+            renderEditor={(d, set) => (
+              <DateEditor defaultEndOfDay urgency value={d} onChange={set} />
+            )}
           />
         );
       },
@@ -481,48 +521,57 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
   return (
     <Stack gap="xs">
       <Box ref={toolbarRef} className={classes.toolbar}>
-      <Group justify="space-between">
-        <Text size="sm" c="dimmed">
-          {tasks.length} tasks
-        </Text>
-        <Group gap="xs">
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => setAdding(true)}
-            disabled={adding}
-          >
-            Add task
-          </Button>
-          <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
-          <Menu.Target>
-            <ActionIcon variant="default" aria-label="Columns">
-              ☰
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Label>Columns</Menu.Label>
-            {table
-              .getAllLeafColumns()
-              .filter((col) => col.id !== 'actions' && col.id !== 'expander')
-              .map((col) => (
-                <Menu.Item key={col.id}>
-                  <Switch
-                    size="xs"
-                    label={typeof col.columnDef.header === 'string' ? col.columnDef.header : col.id}
-                    checked={col.getIsVisible()}
-                    onChange={col.getToggleVisibilityHandler()}
-                  />
-                </Menu.Item>
-              ))}
-          </Menu.Dropdown>
-          </Menu>
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">
+            {tasks.length} tasks
+          </Text>
+          <Group gap="xs">
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconPlus size={14} />}
+              onClick={() => setAdding(true)}
+              disabled={adding}
+            >
+              Add task
+            </Button>
+            <Menu closeOnItemClick={false} position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="default" aria-label="Columns">
+                  ☰
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>Columns</Menu.Label>
+                {table
+                  .getAllLeafColumns()
+                  .filter((col) => col.id !== 'actions' && col.id !== 'expander')
+                  .map((col) => (
+                    <Menu.Item key={col.id}>
+                      <Switch
+                        size="xs"
+                        label={
+                          typeof col.columnDef.header === 'string' ? col.columnDef.header : col.id
+                        }
+                        checked={col.getIsVisible()}
+                        onChange={col.getToggleVisibilityHandler()}
+                      />
+                    </Menu.Item>
+                  ))}
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
         </Group>
-      </Group>
       </Box>
 
-      <Table striped highlightOnHover withTableBorder stickyHeader stickyHeaderOffset={toolbarHeight}>
+      <Table
+        striped
+        highlightOnHover
+        withTableBorder
+        stickyHeader
+        stickyHeaderOffset={toolbarHeight}
+        style={{ tableLayout: 'fixed', width: '100%', minWidth: TABLE_MIN_WIDTH }}
+      >
         <Table.Thead>
           {table.getHeaderGroups().map((hg) => (
             <Table.Tr key={hg.id}>
@@ -533,7 +582,11 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
                   <Table.Th
                     key={header.id}
                     onClick={sortable ? header.column.getToggleSortingHandler() : undefined}
-                    style={{ cursor: sortable ? 'pointer' : 'default', userSelect: 'none' }}
+                    style={{
+                      width: COLUMN_WIDTHS[header.column.id],
+                      cursor: sortable ? 'pointer' : 'default',
+                      userSelect: 'none',
+                    }}
                   >
                     {flexRender(header.column.columnDef.header, header.getContext())}
                     {sorted === 'asc' ? ' ▲' : sorted === 'desc' ? ' ▼' : ''}
@@ -578,7 +631,10 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
               </Table.Tr>
               {expanded.has(row.original.id) && (
                 <Table.Tr>
-                  <Table.Td colSpan={row.getVisibleCells().length} bg="var(--mantine-color-default-hover)">
+                  <Table.Td
+                    colSpan={row.getVisibleCells().length}
+                    bg="var(--mantine-color-default-hover)"
+                  >
                     {renderDetails(row.original)}
                   </Table.Td>
                 </Table.Tr>
