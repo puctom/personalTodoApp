@@ -7,6 +7,7 @@ import { HomeViews } from '../components/HomeViews';
 import { ImportExportButtons } from '../components/ImportExportButtons';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { SaveViewModal } from '../components/SaveViewModal';
+import { CategoriesOverview, ProjectsOverview } from '../components/TaskOverview';
 import { TaskFormModal } from '../components/TaskFormModal';
 import { TaskTable } from '../components/TaskTable';
 import { TemplatesModal } from '../components/TemplatesModal';
@@ -75,6 +76,8 @@ export function TasksPage() {
         <Tabs.List mb="md">
           <Tabs.Tab value="work">Work</Tabs.Tab>
           <Tabs.Tab value="home">Home</Tabs.Tab>
+          <Tabs.Tab value="categories">Categories</Tabs.Tab>
+          <Tabs.Tab value="projects">Projects</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="work">
@@ -102,6 +105,16 @@ export function TasksPage() {
 
         <Tabs.Panel value="home">
           <HomeViews onEdit={openEdit} onDuplicate={openClone} />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="categories">
+          {tab === 'categories' && (
+            <CategoriesOverview onEdit={openEdit} onDuplicate={openClone} />
+          )}
+        </Tabs.Panel>
+
+        <Tabs.Panel value="projects">
+          {tab === 'projects' && <ProjectsOverview onEdit={openEdit} onDuplicate={openClone} />}
         </Tabs.Panel>
       </Tabs>
 
