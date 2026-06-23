@@ -1,13 +1,16 @@
-import { Button, Group, Stack, Table } from '@mantine/core';
+import { Button, Group, Stack, Table, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { useState, type ReactNode } from 'react';
 import {
   TaskStatus,
   useCreateTask,
+  useListTaskTemplates,
   type Category,
   type Project,
   type TaskInput,
+  type TaskTemplate,
 } from '../api/generated/todoApi';
 import { invalidateTasks } from '../api/hooks';
 import { MarkdownEditor } from './MarkdownEditor';
@@ -54,8 +57,25 @@ export function AddTaskRow({
 }) {
   const qc = useQueryClient();
   const createTask = useCreateTask();
+  const templates = useListTaskTemplates().data ?? [];
   const [draft, setDraft] = useState<TaskInput>(blankTaskInput);
   const patch = (p: Partial<TaskInput>) => setDraft((d) => ({ ...d, ...p }));
+
+  // Stamp a preset's fields onto the draft, keeping the typed title/description.
+  // Only fields the template actually defines are overwritten.
+  function applyPreset(t: TaskTemplate) {
+    const next: Partial<TaskInput> = {};
+    if (t.defaultPriority != null) next.priority = t.defaultPriority;
+    if (t.dueOffsetDays != null) next.dueTime = dayjs().add(t.dueOffsetDays, 'day').toISOString();
+    if (t.projectId != null) next.projectId = t.projectId;
+    // Template's own category plus the project's implied ones (ADR-0011).
+    const implied =
+      t.projectId != null ? (projects.find((p) => p.id === t.projectId)?.categoryIds ?? []) : [];
+    const cats = new Set<number>(implied);
+    if (t.categoryId != null) cats.add(t.categoryId);
+    if (cats.size > 0) next.categoryIds = Array.from(cats);
+    patch(next);
+  }
 
   function save() {
     const title = draft.title.trim();
@@ -139,6 +159,18 @@ export function AddTaskRow({
       <Table.Tr>
         <Table.Td colSpan={colSpan} data-no-row-toggle>
           <Stack gap="xs">
+            {templates.length > 0 && (
+              <Group gap="xs">
+                <Text size="xs" c="dimmed">
+                  Fill from preset:
+                </Text>
+                {templates.map((t) => (
+                  <Button key={t.id} size="xs" variant="light" onClick={() => applyPreset(t)}>
+                    {t.label}
+                  </Button>
+                ))}
+              </Group>
+            )}
             <MarkdownEditor
               label="Description"
               value={draft.descriptionMd ?? ''}

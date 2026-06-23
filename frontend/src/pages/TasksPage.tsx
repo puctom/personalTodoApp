@@ -5,7 +5,6 @@ import type { SavedView, Task } from '../api/generated/todoApi';
 import { FilterPanel } from '../components/FilterPanel';
 import { HomeViews } from '../components/HomeViews';
 import { ImportExportButtons } from '../components/ImportExportButtons';
-import { QuickAddBar } from '../components/QuickAddBar';
 import { SaveViewModal } from '../components/SaveViewModal';
 import { CategoriesOverview, ProjectsOverview } from '../components/TaskOverview';
 import { TaskFormModal } from '../components/TaskFormModal';
@@ -82,7 +81,6 @@ export function TasksPage() {
 
         <Tabs.Panel value="work">
           <Stack>
-            <QuickAddBar />
             <FilterPanel conds={conds} onChange={setConds} />
             <Group justify="flex-end">
               <Button variant="light" onClick={() => setSaveOpened(true)}>
