@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
+import { Box, Button, Flex, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ import { FilterPanel } from '../components/FilterPanel';
 import { HomeViews } from '../components/HomeViews';
 import { ImportExportButtons } from '../components/ImportExportButtons';
 import { SaveViewModal } from '../components/SaveViewModal';
+import { SectionNav } from '../components/SectionNav';
 import { CategoriesOverview, ProjectsOverview } from '../components/TaskOverview';
 import { TaskFormModal } from '../components/TaskFormModal';
 import { TaskTable } from '../components/TaskTable';
@@ -116,45 +117,68 @@ export function TasksPage() {
         </Tabs.List>
 
         <Tabs.Panel value="work">
-          <Stack>
-            <FilterPanel conds={conds} onChange={setConds} />
-            <Group justify="flex-end" align="center">
-              {editingView && (
-                <>
-                  <Text size="sm" c="dimmed">
-                    Editing “{editingView.name}”
-                  </Text>
-                  <Button variant="subtle" color="gray" onClick={() => setEditingView(null)}>
-                    Stop editing
-                  </Button>
-                  <Button
-                    variant="light"
-                    loading={updateView.isPending}
-                    onClick={updateCurrentView}
-                  >
-                    Update view
-                  </Button>
-                </>
-              )}
-              <Button
-                variant={editingView ? 'default' : 'light'}
-                onClick={() => setSaveOpened(true)}
-              >
-                {editingView ? 'Save as new' : 'Save as view'}
-              </Button>
-            </Group>
-            <TaskTable
-              filter={filter}
-              layout={layout}
-              onLayoutChange={setLayout}
-              onEdit={openEdit}
-              onDuplicate={openClone}
+          <Flex gap="md" align="flex-start">
+            <SectionNav
+              items={[
+                { id: 'work-filters', label: 'Filters' },
+                { id: 'work-tasks', label: 'Tasks' },
+                { id: 'work-views', label: 'Saved views' },
+              ]}
             />
-            <Title order={4} mt="lg">
-              Saved views
-            </Title>
-            <ViewsList onLoad={loadView} />
-          </Stack>
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Stack>
+                <Box id="work-filters" style={{ scrollMarginTop: 8 }}>
+                  <Stack>
+                    <FilterPanel conds={conds} onChange={setConds} />
+                    <Group justify="flex-end" align="center">
+                      {editingView && (
+                        <>
+                          <Text size="sm" c="dimmed">
+                            Editing “{editingView.name}”
+                          </Text>
+                          <Button
+                            variant="subtle"
+                            color="gray"
+                            onClick={() => setEditingView(null)}
+                          >
+                            Stop editing
+                          </Button>
+                          <Button
+                            variant="light"
+                            loading={updateView.isPending}
+                            onClick={updateCurrentView}
+                          >
+                            Update view
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant={editingView ? 'default' : 'light'}
+                        onClick={() => setSaveOpened(true)}
+                      >
+                        {editingView ? 'Save as new' : 'Save as view'}
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Box>
+                <Box id="work-tasks" style={{ scrollMarginTop: 8 }}>
+                  <TaskTable
+                    filter={filter}
+                    layout={layout}
+                    onLayoutChange={setLayout}
+                    onEdit={openEdit}
+                    onDuplicate={openClone}
+                  />
+                </Box>
+                <Box id="work-views" style={{ scrollMarginTop: 8 }}>
+                  <Title order={4} mt="lg">
+                    Saved views
+                  </Title>
+                  <ViewsList onLoad={loadView} />
+                </Box>
+              </Stack>
+            </Box>
+          </Flex>
         </Tabs.Panel>
 
         <Tabs.Panel value="home">
