@@ -1,7 +1,15 @@
-import { Button, Group, Stack, Tabs, Title } from '@mantine/core';
+import { Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { SavedView, Task } from '../api/generated/todoApi';
+import {
+  getListSavedViewsQueryKey,
+  useUpdateSavedView,
+  type SavedView,
+  type SavedViewInputFilter,
+  type SavedViewInputLayout,
+  type Task,
+} from '../api/generated/todoApi';
 import { FilterPanel } from '../components/FilterPanel';
 import { HomeViews } from '../components/HomeViews';
 import { ImportExportButtons } from '../components/ImportExportButtons';
@@ -25,8 +33,35 @@ export function TasksPage() {
   const [templatesOpened, setTemplatesOpened] = useState(false);
   const [saveOpened, setSaveOpened] = useState(false);
   const [tab, setTab] = useState<string | null>('work');
+  // The saved view currently loaded for editing (Save → Update that view in place).
+  const [editingView, setEditingView] = useState<SavedView | null>(null);
 
+  const qc = useQueryClient();
+  const updateView = useUpdateSavedView();
   const filter = compile(conds);
+
+  function updateCurrentView() {
+    if (!editingView) return;
+    updateView.mutate(
+      {
+        id: editingView.id,
+        data: {
+          name: editingView.name,
+          filter: (filter ?? null) as unknown as SavedViewInputFilter,
+          layout: layout as unknown as SavedViewInputLayout,
+          onHomepage: editingView.onHomepage,
+          position: editingView.position,
+        },
+      },
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: getListSavedViewsQueryKey() });
+          notifications.show({ message: `Updated “${editingView.name}”` });
+        },
+        onError: () => notifications.show({ color: 'red', message: 'Could not update view' }),
+      },
+    );
+  }
 
   function openNew() {
     setEditing(null);
@@ -58,6 +93,7 @@ export function TasksPage() {
     }
     setConds(rows);
     setLayout((v.layout as ViewLayout | undefined) ?? DEFAULT_LAYOUT);
+    setEditingView(v);
     setTab('work');
   }
 
@@ -82,9 +118,29 @@ export function TasksPage() {
         <Tabs.Panel value="work">
           <Stack>
             <FilterPanel conds={conds} onChange={setConds} />
-            <Group justify="flex-end">
-              <Button variant="light" onClick={() => setSaveOpened(true)}>
-                Save as view
+            <Group justify="flex-end" align="center">
+              {editingView && (
+                <>
+                  <Text size="sm" c="dimmed">
+                    Editing “{editingView.name}”
+                  </Text>
+                  <Button variant="subtle" color="gray" onClick={() => setEditingView(null)}>
+                    Stop editing
+                  </Button>
+                  <Button
+                    variant="light"
+                    loading={updateView.isPending}
+                    onClick={updateCurrentView}
+                  >
+                    Update view
+                  </Button>
+                </>
+              )}
+              <Button
+                variant={editingView ? 'default' : 'light'}
+                onClick={() => setSaveOpened(true)}
+              >
+                {editingView ? 'Save as new' : 'Save as view'}
               </Button>
             </Group>
             <TaskTable
