@@ -103,7 +103,7 @@ export function TasksPage() {
       <Group justify="flex-end" mb="md">
         <ImportExportButtons />
         <Button variant="default" onClick={() => setTemplatesOpened(true)}>
-          Manage presets
+          Manage task prefills
         </Button>
         <Button onClick={openNew}>New task</Button>
       </Group>
@@ -186,9 +186,7 @@ export function TasksPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="categories">
-          {tab === 'categories' && (
-            <CategoriesOverview onEdit={openEdit} onDuplicate={openClone} />
-          )}
+          {tab === 'categories' && <CategoriesOverview onEdit={openEdit} onDuplicate={openClone} />}
         </Tabs.Panel>
 
         <Tabs.Panel value="projects">

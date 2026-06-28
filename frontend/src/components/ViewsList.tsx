@@ -2,7 +2,7 @@ import { ActionIcon, Badge, Button, Group, Paper, Stack, Switch, Text, TextInput
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
-import { IconCheck, IconPencil, IconX } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconChevronUp, IconPencil, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import {
   getListSavedViewsQueryKey,
@@ -71,6 +71,38 @@ export function ViewsList({ onLoad }: Props) {
     );
   }
 
+  // Reorder by swapping a row with its neighbour, then persisting the new
+  // positions (only rows whose position actually changed are PATCHed).
+  async function move(index: number, dir: -1 | 1) {
+    const j = index + dir;
+    if (j < 0 || j >= views.length) return;
+    const next = [...views];
+    [next[index], next[j]] = [next[j], next[index]];
+    try {
+      await Promise.all(
+        next
+          .map((v, i) =>
+            v.position === i
+              ? null
+              : updateView.mutateAsync({
+                  id: v.id,
+                  data: {
+                    name: v.name,
+                    filter: v.filter,
+                    layout: v.layout,
+                    onHomepage: v.onHomepage,
+                    position: i,
+                  },
+                }),
+          )
+          .filter((p): p is Promise<SavedView> => p !== null),
+      );
+      invalidate();
+    } catch {
+      notifications.show({ color: 'red', message: 'Could not reorder views' });
+    }
+  }
+
   function remove(v: SavedView) {
     modals.openConfirmModal({
       title: 'Delete view',
@@ -89,9 +121,9 @@ export function ViewsList({ onLoad }: Props) {
 
   return (
     <Stack gap="xs">
-      {views.map((v) => (
+      {views.map((v, index) => (
         <Paper key={v.id} withBorder p="xs">
-          <Group justify="space-between">
+          <Group justify="space-between" wrap="nowrap">
             {renameId === v.id ? (
               <Group gap="xs">
                 <TextInput
@@ -139,7 +171,27 @@ export function ViewsList({ onLoad }: Props) {
                 </ActionIcon>
               </Group>
             )}
-            <Group gap="xs">
+            <Group gap="xs" wrap="nowrap">
+              <ActionIcon
+                size="sm"
+                variant="subtle"
+                color="gray"
+                aria-label="Move up"
+                disabled={index === 0 || updateView.isPending}
+                onClick={() => move(index, -1)}
+              >
+                <IconChevronUp size={16} />
+              </ActionIcon>
+              <ActionIcon
+                size="sm"
+                variant="subtle"
+                color="gray"
+                aria-label="Move down"
+                disabled={index === views.length - 1 || updateView.isPending}
+                onClick={() => move(index, 1)}
+              >
+                <IconChevronDown size={16} />
+              </ActionIcon>
               <Button size="compact-xs" variant="light" onClick={() => onLoad(v)}>
                 Load
               </Button>
