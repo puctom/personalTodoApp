@@ -1,4 +1,4 @@
-import { Box, Button, Flex, Group, Stack, Tabs, Text, Title } from '@mantine/core';
+import { Box, Button, Flex, Group, Stack, Switch, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
@@ -33,7 +33,9 @@ export function TasksPage() {
   const [duplicate, setDuplicate] = useState(false);
   const [templatesOpened, setTemplatesOpened] = useState(false);
   const [saveOpened, setSaveOpened] = useState(false);
-  const [tab, setTab] = useState<string | null>('work');
+  const [tab, setTab] = useState<string | null>('home');
+  // All Tasks: hide DONE/CANCELLED finished more than a few days ago (declutter).
+  const [hideStaleCompleted, setHideStaleCompleted] = useState(true);
   // The saved view currently loaded for editing (Save → Update that view in place).
   const [editingView, setEditingView] = useState<SavedView | null>(null);
 
@@ -97,7 +99,7 @@ export function TasksPage() {
     setConds(rows);
     setLayout((v.layout as ViewLayout | undefined) ?? DEFAULT_LAYOUT);
     setEditingView(v);
-    setTab('work');
+    setTab('all');
   }
 
   return (
@@ -112,13 +114,13 @@ export function TasksPage() {
 
       <Tabs value={tab} onChange={setTab}>
         <Tabs.List mb="md">
-          <Tabs.Tab value="work">Work</Tabs.Tab>
           <Tabs.Tab value="home">Home</Tabs.Tab>
+          <Tabs.Tab value="all">All Tasks</Tabs.Tab>
           <Tabs.Tab value="categories">Categories</Tabs.Tab>
           <Tabs.Tab value="projects">Projects</Tabs.Tab>
         </Tabs.List>
 
-        <Tabs.Panel value="work">
+        <Tabs.Panel value="all">
           <Flex gap="md" align="flex-start">
             <SectionNav
               items={[
@@ -164,12 +166,21 @@ export function TasksPage() {
                   </Stack>
                 </Box>
                 <Box id="work-tasks" style={{ scrollMarginTop: 8 }}>
+                  <Group justify="flex-end" mb="xs">
+                    <Switch
+                      size="xs"
+                      label="Hide completed/cancelled older than 3 days"
+                      checked={hideStaleCompleted}
+                      onChange={(e) => setHideStaleCompleted(e.currentTarget.checked)}
+                    />
+                  </Group>
                   <TaskTable
                     filter={filter}
                     layout={layout}
                     onLayoutChange={setLayout}
                     onEdit={openEdit}
                     onDuplicate={openClone}
+                    hideStaleCompleted={hideStaleCompleted}
                   />
                 </Box>
                 <Box id="work-views" style={{ scrollMarginTop: 8 }}>

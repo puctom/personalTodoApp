@@ -6,6 +6,7 @@ import {
   Group,
   Loader,
   Menu,
+  Pagination,
   Stack,
   Switch,
   Table,
@@ -25,7 +26,7 @@ import {
   IconPlus,
   IconX,
 } from '@tabler/icons-react';
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AddTaskRow } from './AddTaskRow';
 import { TaskDescriptionField } from './TaskDescriptionField';
 import {
@@ -40,6 +41,7 @@ import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type OnChangeFn,
@@ -96,6 +98,22 @@ const COLUMN_WIDTHS: Record<string, string> = {
 const TITLE_MIN_PX = 240;
 const TABLE_MIN_WIDTH =
   Object.values(COLUMN_WIDTHS).reduce((sum, w) => sum + parseInt(w, 10), 0) + TITLE_MIN_PX;
+
+/** Client-side pagination page size (applies to every task table). */
+const PAGE_SIZE = 50;
+
+/** Window for keeping recently finished tasks visible before they're hidden. */
+const STALE_COMPLETED_DAYS = 3;
+
+/**
+ * A DONE/CANCELLED task counts as "stale" once it was finished more than
+ * STALE_COMPLETED_DAYS ago. Recency = completion time; CANCELLED has no
+ * completed_at, so it falls back to updated_at (≈ when it was cancelled).
+ */
+function isStaleCompleted(t: Task, cutoffMs: number): boolean {
+  if (t.status !== TaskStatus.DONE && t.status !== TaskStatus.CANCELLED) return false;
+  return new Date(t.completedAt ?? t.updatedAt).getTime() < cutoffMs;
+}
 
 /**
  * Due date with its urgency folded in (no separate column). Overdue colours the
@@ -296,14 +314,29 @@ interface Props {
   onLayoutChange: (layout: ViewLayout) => void;
   onEdit: (task: Task) => void;
   onDuplicate: (task: Task) => void;
+  /** Hide DONE/CANCELLED tasks finished more than STALE_COMPLETED_DAYS ago. */
+  hideStaleCompleted?: boolean;
 }
 
-export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate }: Props) {
+export function TaskTable({
+  filter,
+  layout,
+  onLayoutChange,
+  onEdit,
+  onDuplicate,
+  hideStaleCompleted = false,
+}: Props) {
   const qc = useQueryClient();
   // Measure the sticky toolbar so the sticky table header pins right below it.
   const { ref: toolbarRef, height: toolbarHeight } = useElementSize();
   const { data, isLoading, isError } = useFilteredTasks(filter);
-  const tasks = data ?? [];
+  const visibleTasks = useMemo(() => {
+    const all = data ?? [];
+    if (!hideStaleCompleted) return all;
+    const cutoff = Date.now() - STALE_COMPLETED_DAYS * 86_400_000;
+    return all.filter((t) => !isStaleCompleted(t, cutoff));
+  }, [data, hideStaleCompleted]);
+  const hiddenCount = (data?.length ?? 0) - visibleTasks.length;
   // Stabilise the `?? []` fallbacks so `catName`/`columns` (and thus the memoized
   // rows) don't rebuild on every render.
   const categoriesData = useListCategories().data;
@@ -320,6 +353,14 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
 
   // Inline add: a toolbar button reveals a blank AddTaskRow at the top of the body.
   const [adding, setAdding] = useState(false);
+
+  // Client-side pagination, off by default (toggle in the toolbar). pageIndex is
+  // controlled so a save/refetch keeps you on the current page (autoResetPageIndex
+  // is off); we reset it ourselves below only when the filter/sort/toggles change,
+  // and clamp it if the row count shrinks. When off, one giant page shows all rows.
+  const [paginate, setPaginate] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
+  const pageSize = paginate ? PAGE_SIZE : Number.MAX_SAFE_INTEGER;
 
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const toggleExpanded = useCallback((id: number) => {
@@ -581,17 +622,33 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     });
 
   const table = useReactTable({
-    data: tasks,
+    data: visibleTasks,
     columns,
-    state: { sorting, columnVisibility },
+    state: { sorting, columnVisibility, pagination: { pageIndex, pageSize } },
     onSortingChange,
     onColumnVisibilityChange,
+    onPaginationChange: (updater) => {
+      const next = typeof updater === 'function' ? updater({ pageIndex, pageSize }) : updater;
+      setPageIndex(next.pageIndex);
+    },
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
   });
 
   // +1 for the leading expander column (rendered outside the TanStack columns).
   const visibleColCount = table.getVisibleLeafColumns().length + 1;
+  const pageCount = table.getPageCount();
+
+  // Back to page 1 when the filter / sort / hide-toggle change (not on edits).
+  const filterKey = JSON.stringify(filter);
+  const sortKey = JSON.stringify(sorting);
+  useEffect(() => setPageIndex(0), [filterKey, sortKey, hideStaleCompleted, paginate]);
+  // Clamp if the row count shrank (e.g. a delete) below the current page.
+  useEffect(() => {
+    if (pageIndex > 0 && pageIndex >= pageCount) setPageIndex(Math.max(0, pageCount - 1));
+  }, [pageIndex, pageCount]);
 
   if (isLoading) return <Loader />;
   if (isError) return <Text c="red">Failed to load tasks.</Text>;
@@ -601,9 +658,15 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       <Box ref={toolbarRef} className={classes.toolbar}>
         <Group justify="space-between">
           <Text size="sm" c="dimmed">
-            {tasks.length} tasks
+            {visibleTasks.length} tasks{hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ''}
           </Text>
           <Group gap="xs">
+            <Switch
+              size="xs"
+              label={`Paginate (${PAGE_SIZE}/page)`}
+              checked={paginate}
+              onChange={(e) => setPaginate(e.currentTarget.checked)}
+            />
             <Button
               size="xs"
               variant="light"
@@ -698,6 +761,17 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
           ))}
         </Table.Tbody>
       </Table>
+
+      {pageCount > 1 && (
+        <Group justify="center">
+          <Pagination
+            size="sm"
+            total={pageCount}
+            value={pageIndex + 1}
+            onChange={(p) => setPageIndex(p - 1)}
+          />
+        </Group>
+      )}
     </Stack>
   );
 }
