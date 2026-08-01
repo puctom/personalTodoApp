@@ -27,6 +27,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { AddTaskRow } from './AddTaskRow';
 import { TaskDescriptionField } from './TaskDescriptionField';
 import {
@@ -433,6 +434,9 @@ export function TaskTable({
           onSave={(md) => saveField(t, { descriptionMd: md })}
         />
         <Group gap="xs">
+          <Button size="xs" variant="light" component={Link} to={`/tasks/${t.id}`}>
+            Open page
+          </Button>
           <Button size="xs" variant="light" onClick={() => onEdit(t)}>
             Edit
           </Button>
@@ -590,6 +594,9 @@ export function TaskTable({
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
+                <Menu.Item component={Link} to={`/tasks/${t.id}`}>
+                  Open page
+                </Menu.Item>
                 <Menu.Item onClick={() => onEdit(t)}>Edit…</Menu.Item>
                 <Menu.Item onClick={() => onDuplicate(t)}>Duplicate</Menu.Item>
                 {t.status !== TaskStatus.DONE && (

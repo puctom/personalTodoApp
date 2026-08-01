@@ -6,6 +6,7 @@ import { ME_KEY, useLogout, useMe } from './api/auth';
 import { setOnUnauthorized } from './api/mutator';
 import { LoginPage } from './components/LoginPage';
 import { ManagePage } from './pages/ManagePage';
+import { TaskPage } from './pages/TaskPage';
 import { TasksPage } from './pages/TasksPage';
 
 export default function App() {
@@ -53,6 +54,7 @@ export default function App() {
 
       <Routes>
         <Route path="/" element={<TasksPage />} />
+        <Route path="/tasks/:id" element={<TaskPage />} />
         <Route path="/manage" element={<ManagePage />} />
       </Routes>
     </Container>
