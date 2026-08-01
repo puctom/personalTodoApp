@@ -1,7 +1,7 @@
 import { Box, Button, Flex, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   getListSavedViewsQueryKey,
   useUpdateSavedView,
@@ -70,18 +70,20 @@ export function TasksPage() {
     setFormOpened(true);
   }
 
-  function openEdit(task: Task) {
+  // Stable identities so TaskTable's memoized columns/rows don't churn when this
+  // page re-renders (e.g. opening a modal, switching tabs).
+  const openEdit = useCallback((task: Task) => {
     setEditing(task);
     setDuplicate(false);
     setFormOpened(true);
-  }
+  }, []);
 
   // Clone: prefill the form from an existing task, but save creates a new one.
-  function openClone(task: Task) {
+  const openClone = useCallback((task: Task) => {
     setEditing(task);
     setDuplicate(true);
     setFormOpened(true);
-  }
+  }, []);
 
   function loadView(v: SavedView) {
     const rows = parse((v.filter ?? null) as unknown as FilterAst | null);

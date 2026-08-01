@@ -25,7 +25,7 @@ import {
   IconPlus,
   IconX,
 } from '@tabler/icons-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AddTaskRow } from './AddTaskRow';
 import { TaskDescriptionField } from './TaskDescriptionField';
 import {
@@ -43,6 +43,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type OnChangeFn,
+  type Row,
   type SortingState,
   type VisibilityState,
 } from '@tanstack/react-table';
@@ -73,7 +74,8 @@ const columnHelper = createColumnHelper<Task>();
  * Column widths (table-layout: fixed). Every column except Title is a fixed px
  * width; Title is left out so it absorbs the remaining space and stays the
  * largest column. Category/Project text clamps with ellipsis past their width.
- * Tune the px values here.
+ * Tune the px values here. The leading expander column is rendered outside the
+ * TanStack columns (so those can stay memoized), so its width lives here too.
  */
 const COLUMN_WIDTHS: Record<string, string> = {
   expander: '36px',
@@ -214,6 +216,80 @@ function EditableCell<T>({
   );
 }
 
+/**
+ * A single task row (main row + optional detail panel), memoized so that editing
+ * or expanding one task re-renders only that row. It re-renders only when its
+ * task object changes (TanStack Query structural sharing keeps unchanged tasks'
+ * references stable across refetches), its expanded flag flips, the columns are
+ * rebuilt (`columnsToken`), or the layout changes (`colSpan`).
+ */
+const TaskRow = memo(
+  function TaskRow({
+    row,
+    isExpanded,
+    colSpan,
+    onToggle,
+    renderDetails,
+  }: {
+    row: Row<Task>;
+    isExpanded: boolean;
+    colSpan: number;
+    /** Identity changes when columns are rebuilt; part of the memo comparison. */
+    columnsToken: unknown;
+    onToggle: (id: number) => void;
+    renderDetails: (t: Task) => ReactNode;
+  }) {
+    const t = row.original;
+    return (
+      <>
+        <Table.Tr
+          className={classes.clickableRow}
+          onClick={(e) => {
+            // Toggle expansion unless the click landed on an interactive control.
+            if (
+              (e.target as HTMLElement).closest('button, a, input, textarea, [data-no-row-toggle]')
+            ) {
+              return;
+            }
+            onToggle(t.id);
+          }}
+          style={t.status === TaskStatus.DONE ? { opacity: 0.5 } : undefined}
+        >
+          <Table.Td>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
+              onClick={() => onToggle(t.id)}
+            >
+              {isExpanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+            </ActionIcon>
+          </Table.Td>
+          {row.getVisibleCells().map((cell) => (
+            <Table.Td key={cell.id}>
+              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            </Table.Td>
+          ))}
+        </Table.Tr>
+        {isExpanded && (
+          <Table.Tr>
+            <Table.Td colSpan={colSpan} bg="var(--mantine-color-default-hover)">
+              {renderDetails(t)}
+            </Table.Td>
+          </Table.Tr>
+        )}
+      </>
+    );
+  },
+  (prev, next) =>
+    prev.row.original === next.row.original &&
+    prev.isExpanded === next.isExpanded &&
+    prev.colSpan === next.colSpan &&
+    prev.columnsToken === next.columnsToken &&
+    prev.onToggle === next.onToggle &&
+    prev.renderDetails === next.renderDetails,
+);
+
 interface Props {
   filter: FilterAst | null;
   layout: ViewLayout;
@@ -228,73 +304,88 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
   const { ref: toolbarRef, height: toolbarHeight } = useElementSize();
   const { data, isLoading, isError } = useFilteredTasks(filter);
   const tasks = data ?? [];
-  const categories = useListCategories().data ?? [];
-  const projects = useListProjects().data ?? [];
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
-  const projName = new Map(projects.map((p) => [p.id, p.name]));
+  // Stabilise the `?? []` fallbacks so `catName`/`columns` (and thus the memoized
+  // rows) don't rebuild on every render.
+  const categoriesData = useListCategories().data;
+  const projectsData = useListProjects().data;
+  const categories = useMemo(() => categoriesData ?? [], [categoriesData]);
+  const projects = useMemo(() => projectsData ?? [], [projectsData]);
+  const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const projName = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
 
-  const updateTask = useUpdateTask();
-  const deleteTask = useDeleteTask();
+  // react-query returns stable mutate/mutateAsync refs, so callbacks built on
+  // them can be memoized (which keeps the memoized columns/rows stable too).
+  const { mutate: updateMutate, mutateAsync: updateMutateAsync } = useUpdateTask();
+  const { mutate: deleteMutate } = useDeleteTask();
 
   // Inline add: a toolbar button reveals a blank AddTaskRow at the top of the body.
   const [adding, setAdding] = useState(false);
 
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  function toggleExpanded(id: number) {
+  const toggleExpanded = useCallback((id: number) => {
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  }
+  }, []);
 
   // Save a single edited field by re-sending the whole task (PATCH is full-replace).
   // Returns a promise so EditableCell can stay open until the save resolves.
-  async function saveField(t: Task, patch: Partial<TaskInput>) {
-    try {
-      await updateTask.mutateAsync({ id: t.id, data: { ...taskToInput(t), ...patch } });
-      invalidateTasks(qc);
-      notifications.show({ message: 'Task updated' });
-    } catch (e) {
-      notifications.show({ color: 'red', message: 'Could not save' });
-      throw e;
-    }
-  }
+  const saveField = useCallback(
+    async (t: Task, patch: Partial<TaskInput>) => {
+      try {
+        await updateMutateAsync({ id: t.id, data: { ...taskToInput(t), ...patch } });
+        invalidateTasks(qc);
+        notifications.show({ message: 'Task updated' });
+      } catch (e) {
+        notifications.show({ color: 'red', message: 'Could not save' });
+        throw e;
+      }
+    },
+    [updateMutateAsync, qc],
+  );
 
-  function markDone(t: Task) {
-    updateTask.mutate(
-      { id: t.id, data: { ...taskToInput(t), status: TaskStatus.DONE } },
-      {
-        onSuccess: () => {
-          invalidateTasks(qc);
-          notifications.show({ message: 'Marked done' });
-        },
-      },
-    );
-  }
-
-  function confirmDelete(t: Task) {
-    modals.openConfirmModal({
-      title: 'Delete task',
-      children: <Text size="sm">Delete “{t.title}”?</Text>,
-      labels: { confirm: 'Delete', cancel: 'Cancel' },
-      confirmProps: { color: 'red' },
-      onConfirm: () =>
-        deleteTask.mutate(
-          { id: t.id },
-          {
-            onSuccess: () => {
-              invalidateTasks(qc);
-              notifications.show({ message: 'Task deleted' });
-            },
+  const markDone = useCallback(
+    (t: Task) => {
+      updateMutate(
+        { id: t.id, data: { ...taskToInput(t), status: TaskStatus.DONE } },
+        {
+          onSuccess: () => {
+            invalidateTasks(qc);
+            notifications.show({ message: 'Marked done' });
           },
-        ),
-    });
-  }
+        },
+      );
+    },
+    [updateMutate, qc],
+  );
 
-  function renderDetails(t: Task) {
-    return (
+  const confirmDelete = useCallback(
+    (t: Task) => {
+      modals.openConfirmModal({
+        title: 'Delete task',
+        children: <Text size="sm">Delete “{t.title}”?</Text>,
+        labels: { confirm: 'Delete', cancel: 'Cancel' },
+        confirmProps: { color: 'red' },
+        onConfirm: () =>
+          deleteMutate(
+            { id: t.id },
+            {
+              onSuccess: () => {
+                invalidateTasks(qc);
+                notifications.show({ message: 'Task deleted' });
+              },
+            },
+          ),
+      });
+    },
+    [deleteMutate, qc],
+  );
+
+  const renderDetails = useCallback(
+    (t: Task) => (
       <Stack gap="sm">
         <TaskDescriptionField
           value={t.descriptionMd}
@@ -320,175 +411,161 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
           </Button>
         </Group>
       </Stack>
-    );
-  }
+    ),
+    [onEdit, onDuplicate, markDone, confirmDelete, saveField],
+  );
 
-  const columns = [
-    columnHelper.display({
-      id: 'expander',
-      header: '',
-      cell: ({ row }) => (
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          aria-label={expanded.has(row.original.id) ? 'Collapse details' : 'Expand details'}
-          onClick={() => toggleExpanded(row.original.id)}
-        >
-          {expanded.has(row.original.id) ? (
-            <IconChevronDown size={16} />
-          ) : (
-            <IconChevronRight size={16} />
-          )}
-        </ActionIcon>
-      ),
-    }),
-    columnHelper.accessor('categoryIds', {
-      header: 'Categories',
-      enableSorting: false,
-      cell: ({ row }) => {
-        const t = row.original;
-        const ids = t.categoryIds ?? [];
-        return (
-          <EditableCell<number[]>
-            clamp
-            value={ids}
-            display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
-            onSave={(v) => saveField(t, { categoryIds: v })}
-            renderEditor={(d, set) => (
-              <CategoriesEditor value={d} onChange={set} categories={categories} />
-            )}
-          />
-        );
-      },
-    }),
-    columnHelper.accessor('projectId', {
-      header: 'Project',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <EditableCell<number | null>
-            clamp
-            value={t.projectId ?? null}
-            display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
-            onSave={(v) => saveField(t, { projectId: v })}
-            renderEditor={(d, set) => (
-              <ProjectEditor value={d} onChange={set} projects={projects} />
-            )}
-          />
-        );
-      },
-    }),
-    columnHelper.accessor('status', {
-      header: 'Status',
-      cell: ({ row }) => <StatusControl task={row.original} />,
-    }),
-    columnHelper.accessor('title', {
-      header: 'Title',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <EditableCell<string>
-            value={t.title}
-            display={t.title}
-            onSave={(v) => saveField(t, { title: v })}
-            renderEditor={(d, set, save) => (
-              <TitleEditor autoFocus value={d} onChange={set} onEnter={save} />
-            )}
-          />
-        );
-      },
-    }),
-    columnHelper.accessor('priority', {
-      header: 'Priority',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <EditableCell<number>
-            value={t.priority}
-            display={t.priority}
-            onSave={(v) => saveField(t, { priority: v })}
-            renderEditor={(d, set) => <PriorityEditor value={d} onChange={set} />}
-          />
-        );
-      },
-    }),
-    columnHelper.accessor('dueTime', {
-      header: 'Due',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <EditableCell<string | null>
-            value={t.dueTime ?? null}
-            display={<DueCell task={t} />}
-            onSave={(v) => saveField(t, { dueTime: v })}
-            renderEditor={(d, set) => (
-              <DateEditor defaultEndOfDay urgency value={d} onChange={set} />
-            )}
-          />
-        );
-      },
-    }),
-    columnHelper.accessor('scheduledAt', {
-      header: 'Scheduled',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <EditableCell<string | null>
-            value={t.scheduledAt ?? null}
-            display={
-              <>
-                {formatDateTimeShort(t.scheduledAt)}
-                {t.scheduledAt && (
-                  <Tooltip label="Add to calendar" withArrow>
-                    <ActionIcon
-                      size="sm"
-                      ml={4}
-                      variant="subtle"
-                      color="gray"
-                      className={classes.pencil}
-                      aria-label="Add to calendar"
-                      {...calendarLinkProps(t)}
-                    >
-                      <IconCalendarPlus size={14} />
-                    </ActionIcon>
-                  </Tooltip>
-                )}
-              </>
-            }
-            onSave={(v) => saveField(t, { scheduledAt: v })}
-            renderEditor={(d, set) => <DateEditor value={d} onChange={set} />}
-          />
-        );
-      },
-    }),
-    columnHelper.display({
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => {
-        const t = row.original;
-        return (
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="subtle" aria-label="Actions">
-                ⋯
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => onEdit(t)}>Edit…</Menu.Item>
-              <Menu.Item onClick={() => onDuplicate(t)}>Duplicate</Menu.Item>
-              {t.status !== TaskStatus.DONE && (
-                <Menu.Item onClick={() => markDone(t)}>Mark done</Menu.Item>
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor('categoryIds', {
+        header: 'Categories',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const t = row.original;
+          const ids = t.categoryIds ?? [];
+          return (
+            <EditableCell<number[]>
+              clamp
+              value={ids}
+              display={ids.length === 0 ? '—' : ids.map((id) => catName.get(id) ?? '?').join(', ')}
+              onSave={(v) => saveField(t, { categoryIds: v })}
+              renderEditor={(d, set) => (
+                <CategoriesEditor value={d} onChange={set} categories={categories} />
               )}
-              <Menu.Item {...calendarLinkProps(t)}>Add to Google Calendar</Menu.Item>
-              <Menu.Item color="red" onClick={() => confirmDelete(t)}>
-                Delete
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        );
-      },
-    }),
-  ];
+            />
+          );
+        },
+      }),
+      columnHelper.accessor('projectId', {
+        header: 'Project',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <EditableCell<number | null>
+              clamp
+              value={t.projectId ?? null}
+              display={t.projectId ? (projName.get(t.projectId) ?? '—') : '—'}
+              onSave={(v) => saveField(t, { projectId: v })}
+              renderEditor={(d, set) => (
+                <ProjectEditor value={d} onChange={set} projects={projects} />
+              )}
+            />
+          );
+        },
+      }),
+      columnHelper.accessor('status', {
+        header: 'Status',
+        cell: ({ row }) => <StatusControl task={row.original} />,
+      }),
+      columnHelper.accessor('title', {
+        header: 'Title',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <EditableCell<string>
+              value={t.title}
+              display={t.title}
+              onSave={(v) => saveField(t, { title: v })}
+              renderEditor={(d, set, save) => (
+                <TitleEditor autoFocus value={d} onChange={set} onEnter={save} />
+              )}
+            />
+          );
+        },
+      }),
+      columnHelper.accessor('priority', {
+        header: 'Priority',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <EditableCell<number>
+              value={t.priority}
+              display={t.priority}
+              onSave={(v) => saveField(t, { priority: v })}
+              renderEditor={(d, set) => <PriorityEditor value={d} onChange={set} />}
+            />
+          );
+        },
+      }),
+      columnHelper.accessor('dueTime', {
+        header: 'Due',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <EditableCell<string | null>
+              value={t.dueTime ?? null}
+              display={<DueCell task={t} />}
+              onSave={(v) => saveField(t, { dueTime: v })}
+              renderEditor={(d, set) => (
+                <DateEditor defaultEndOfDay urgency value={d} onChange={set} />
+              )}
+            />
+          );
+        },
+      }),
+      columnHelper.accessor('scheduledAt', {
+        header: 'Scheduled',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <EditableCell<string | null>
+              value={t.scheduledAt ?? null}
+              display={
+                <>
+                  {formatDateTimeShort(t.scheduledAt)}
+                  {t.scheduledAt && (
+                    <Tooltip label="Add to calendar" withArrow>
+                      <ActionIcon
+                        size="sm"
+                        ml={4}
+                        variant="subtle"
+                        color="gray"
+                        className={classes.pencil}
+                        aria-label="Add to calendar"
+                        {...calendarLinkProps(t)}
+                      >
+                        <IconCalendarPlus size={14} />
+                      </ActionIcon>
+                    </Tooltip>
+                  )}
+                </>
+              }
+              onSave={(v) => saveField(t, { scheduledAt: v })}
+              renderEditor={(d, set) => <DateEditor value={d} onChange={set} />}
+            />
+          );
+        },
+      }),
+      columnHelper.display({
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => {
+          const t = row.original;
+          return (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="subtle" aria-label="Actions">
+                  ⋯
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => onEdit(t)}>Edit…</Menu.Item>
+                <Menu.Item onClick={() => onDuplicate(t)}>Duplicate</Menu.Item>
+                {t.status !== TaskStatus.DONE && (
+                  <Menu.Item onClick={() => markDone(t)}>Mark done</Menu.Item>
+                )}
+                <Menu.Item {...calendarLinkProps(t)}>Add to Google Calendar</Menu.Item>
+                <Menu.Item color="red" onClick={() => confirmDelete(t)}>
+                  Delete
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          );
+        },
+      }),
+    ],
+    [catName, projName, categories, projects, saveField, markDone, confirmDelete, onEdit, onDuplicate],
+  );
 
   const sorting = layout.sorting ?? [];
   const columnVisibility = layout.columnVisibility ?? {};
@@ -513,7 +590,8 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const visibleColCount = table.getVisibleLeafColumns().length;
+  // +1 for the leading expander column (rendered outside the TanStack columns).
+  const visibleColCount = table.getVisibleLeafColumns().length + 1;
 
   if (isLoading) return <Loader />;
   if (isError) return <Text c="red">Failed to load tasks.</Text>;
@@ -545,7 +623,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
                 <Menu.Label>Columns</Menu.Label>
                 {table
                   .getAllLeafColumns()
-                  .filter((col) => col.id !== 'actions' && col.id !== 'expander')
+                  .filter((col) => col.id !== 'actions')
                   .map((col) => (
                     <Menu.Item key={col.id}>
                       <Switch
@@ -575,6 +653,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         <Table.Thead>
           {table.getHeaderGroups().map((hg) => (
             <Table.Tr key={hg.id}>
+              <Table.Th style={{ width: COLUMN_WIDTHS.expander }} />
               {hg.headers.map((header) => {
                 const sortable = header.column.getCanSort() && header.column.id !== 'actions';
                 const sorted = header.column.getIsSorted();
@@ -599,7 +678,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
         <Table.Tbody>
           {adding && (
             <AddTaskRow
-              columnIds={table.getVisibleLeafColumns().map((c) => c.id)}
+              columnIds={['expander', ...table.getVisibleLeafColumns().map((c) => c.id)]}
               colSpan={visibleColCount}
               categories={categories}
               projects={projects}
@@ -607,39 +686,15 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
             />
           )}
           {table.getRowModel().rows.map((row) => (
-            <Fragment key={row.id}>
-              <Table.Tr
-                className={classes.clickableRow}
-                onClick={(e) => {
-                  // Toggle expansion unless the click landed on an interactive control.
-                  if (
-                    (e.target as HTMLElement).closest(
-                      'button, a, input, textarea, [data-no-row-toggle]',
-                    )
-                  ) {
-                    return;
-                  }
-                  toggleExpanded(row.original.id);
-                }}
-                style={row.original.status === TaskStatus.DONE ? { opacity: 0.5 } : undefined}
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <Table.Td key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </Table.Td>
-                ))}
-              </Table.Tr>
-              {expanded.has(row.original.id) && (
-                <Table.Tr>
-                  <Table.Td
-                    colSpan={row.getVisibleCells().length}
-                    bg="var(--mantine-color-default-hover)"
-                  >
-                    {renderDetails(row.original)}
-                  </Table.Td>
-                </Table.Tr>
-              )}
-            </Fragment>
+            <TaskRow
+              key={row.id}
+              row={row}
+              isExpanded={expanded.has(row.original.id)}
+              colSpan={visibleColCount}
+              columnsToken={columns}
+              onToggle={toggleExpanded}
+              renderDetails={renderDetails}
+            />
           ))}
         </Table.Tbody>
       </Table>
