@@ -97,6 +97,19 @@ const TITLE_MIN_PX = 240;
 const TABLE_MIN_WIDTH =
   Object.values(COLUMN_WIDTHS).reduce((sum, w) => sum + parseInt(w, 10), 0) + TITLE_MIN_PX;
 
+/** Window for keeping recently finished tasks visible before they're hidden. */
+const STALE_COMPLETED_DAYS = 3;
+
+/**
+ * A DONE/CANCELLED task counts as "stale" once it was finished more than
+ * STALE_COMPLETED_DAYS ago. Recency = completion time; CANCELLED has no
+ * completed_at, so it falls back to updated_at (≈ when it was cancelled).
+ */
+function isStaleCompleted(t: Task, cutoffMs: number): boolean {
+  if (t.status !== TaskStatus.DONE && t.status !== TaskStatus.CANCELLED) return false;
+  return new Date(t.completedAt ?? t.updatedAt).getTime() < cutoffMs;
+}
+
 /**
  * Due date with its urgency folded in (no separate column). Overdue colours the
  * whole date; the others append a small symbol badge. Full label on hover.
@@ -296,14 +309,29 @@ interface Props {
   onLayoutChange: (layout: ViewLayout) => void;
   onEdit: (task: Task) => void;
   onDuplicate: (task: Task) => void;
+  /** Hide DONE/CANCELLED tasks finished more than STALE_COMPLETED_DAYS ago. */
+  hideStaleCompleted?: boolean;
 }
 
-export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate }: Props) {
+export function TaskTable({
+  filter,
+  layout,
+  onLayoutChange,
+  onEdit,
+  onDuplicate,
+  hideStaleCompleted = false,
+}: Props) {
   const qc = useQueryClient();
   // Measure the sticky toolbar so the sticky table header pins right below it.
   const { ref: toolbarRef, height: toolbarHeight } = useElementSize();
   const { data, isLoading, isError } = useFilteredTasks(filter);
-  const tasks = data ?? [];
+  const visibleTasks = useMemo(() => {
+    const all = data ?? [];
+    if (!hideStaleCompleted) return all;
+    const cutoff = Date.now() - STALE_COMPLETED_DAYS * 86_400_000;
+    return all.filter((t) => !isStaleCompleted(t, cutoff));
+  }, [data, hideStaleCompleted]);
+  const hiddenCount = (data?.length ?? 0) - visibleTasks.length;
   // Stabilise the `?? []` fallbacks so `catName`/`columns` (and thus the memoized
   // rows) don't rebuild on every render.
   const categoriesData = useListCategories().data;
@@ -581,7 +609,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
     });
 
   const table = useReactTable({
-    data: tasks,
+    data: visibleTasks,
     columns,
     state: { sorting, columnVisibility },
     onSortingChange,
@@ -601,7 +629,7 @@ export function TaskTable({ filter, layout, onLayoutChange, onEdit, onDuplicate 
       <Box ref={toolbarRef} className={classes.toolbar}>
         <Group justify="space-between">
           <Text size="sm" c="dimmed">
-            {tasks.length} tasks
+            {visibleTasks.length} tasks{hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ''}
           </Text>
           <Group gap="xs">
             <Button
