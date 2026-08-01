@@ -3,6 +3,7 @@ import { DateTimePicker } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   getListCategoriesQueryKey,
   getListProjectsQueryKey,
@@ -215,20 +216,33 @@ export function TaskFormModal({ opened, onClose, task, duplicate = false }: Prop
         <MarkdownEditor label="Description" value={descriptionMd} onChange={setDescriptionMd} />
         {isEdit && <TaskLinksSection taskId={task!.id} />}
         <Group justify="space-between">
-          <Button
-            variant="subtle"
-            disabled={!title.trim()}
-            {...calendarLinkProps({
-              title: title.trim(),
-              descriptionMd,
-              location: location.trim() || null,
-              dueTime: dueTime ? dueTime.toISOString() : null,
-              scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
-              estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
-            })}
-          >
-            Add to Google Calendar
-          </Button>
+          <Group gap="xs">
+            <Button
+              variant="subtle"
+              disabled={!title.trim()}
+              {...calendarLinkProps({
+                title: title.trim(),
+                descriptionMd,
+                location: location.trim() || null,
+                dueTime: dueTime ? dueTime.toISOString() : null,
+                scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
+                estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
+              })}
+            >
+              Add to Google Calendar
+            </Button>
+            {isEdit && (
+              <Button
+                variant="subtle"
+                color="gray"
+                component={Link}
+                to={`/tasks/${task!.id}`}
+                onClick={onClose}
+              >
+                Go to task page
+              </Button>
+            )}
+          </Group>
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               Cancel
