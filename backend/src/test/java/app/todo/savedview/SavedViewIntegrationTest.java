@@ -90,11 +90,11 @@ class SavedViewIntegrationTest {
   @Test
   void storesFilterRoundTrip() throws Exception {
     MvcResult res =
-        create("{'name':'Inbox','filter':{'field':'status','cmp':'eq','value':'INBOX'}}");
+        create("{'name':'Todo','filter':{'field':'status','cmp':'eq','value':'TODO'}}");
     assertThat(res.getResponse().getStatus()).isEqualTo(201);
     JsonNode filter = om.readTree(res.getResponse().getContentAsString()).get("filter");
     assertThat(filter.get("field").asText()).isEqualTo("status");
-    assertThat(filter.get("value").asText()).isEqualTo("INBOX");
+    assertThat(filter.get("value").asText()).isEqualTo("TODO");
   }
 
   @Test

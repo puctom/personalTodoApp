@@ -20,7 +20,8 @@ CondNode := { "field": Field, "cmp": Cmp, "value": Value }
 |---|---|---|
 | status | enum | eq, neq, in, not_in |
 | priority | int 0–3 | eq, neq, gte, lte, in |
-| category_id, project_id | id | eq, neq, in, not_in, is_null, not_null |
+| project_id | id | eq, neq, in, not_in, is_null, not_null |
+| category | id-set (ADR-0011) | has_any, has_all, exact, none_of, is_null (=empty), not_null (=non-empty) |
 | title, description | text | contains (ILIKE, escaped), eq (title only) |
 | location | text | contains, is_null |
 | due_time | timestamptz | before, after, between, is_null, not_null, **within_days** (≤ today+N), **overdue** (no value) |

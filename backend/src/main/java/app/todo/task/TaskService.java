@@ -1,11 +1,14 @@
 package app.todo.task;
 
+import static app.todo.db.Tables.CATEGORIES;
 import static app.todo.db.Tables.TASKS;
+import static app.todo.db.Tables.TASK_CATEGORIES;
 
 import app.todo.api.model.Task;
 import app.todo.api.model.TaskInput;
 import app.todo.api.model.TaskStatus;
 import app.todo.auth.CurrentUser;
+import app.todo.common.BadRequestException;
 import app.todo.common.NotFoundException;
 import app.todo.db.tables.records.TasksRecord;
 import app.todo.filter.FilterCompiler;
@@ -13,6 +16,7 @@ import app.todo.filter.FilterParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
@@ -45,12 +49,11 @@ public class TaskService {
         (filter == null || filter.isNull())
             ? scope
             : scope.and(FilterCompiler.compile(FilterParser.parse(filter)));
-    return dsl
-        .selectFrom(TASKS)
-        .where(where)
-        .orderBy(TASKS.DUE_TIME.asc().nullsLast(), TASKS.ID.asc())
-        .fetch()
-        .map(TaskService::toDto);
+    return toDtos(
+        dsl.selectFrom(TASKS)
+            .where(where)
+            .orderBy(TASKS.DUE_TIME.asc().nullsLast(), TASKS.ID.asc())
+            .fetch());
   }
 
   public Task create(TaskInput in) {
@@ -62,7 +65,8 @@ public class TaskService {
     r.setCompletedAt(in.getStatus() == TaskStatus.DONE ? now : null);
     r.store();
     r.refresh(); // pull DB defaults (created_at, etc.)
-    return toDto(r);
+    List<Long> categoryIds = syncCategories(r.getId(), in.getCategoryIds());
+    return toDto(r, categoryIds);
   }
 
   public Task update(long id, TaskInput in) {
@@ -88,7 +92,8 @@ public class TaskService {
     }
     r.update();
     r.refresh();
-    return toDto(r);
+    List<Long> categoryIds = syncCategories(r.getId(), in.getCategoryIds());
+    return toDto(r, categoryIds);
   }
 
   public void softDelete(long id) {
@@ -106,6 +111,46 @@ public class TaskService {
     }
   }
 
+  /**
+   * Full-replace a task's categories (PATCH semantics). Validates that every id is
+   * one of the user's categories, then rewrites the link rows. Returns the
+   * normalized set for the response.
+   */
+  private List<Long> syncCategories(long taskId, List<Long> rawIds) {
+    List<Long> ids = rawIds == null ? List.of() : rawIds.stream().distinct().toList();
+    if (!ids.isEmpty()) {
+      int valid =
+          dsl.fetchCount(
+              CATEGORIES, CATEGORIES.ID.in(ids).and(CATEGORIES.USER_ID.eq(currentUser.id())));
+      if (valid != ids.size()) {
+        throw new BadRequestException("categoryIds contains an unknown category");
+      }
+    }
+    dsl.deleteFrom(TASK_CATEGORIES).where(TASK_CATEGORIES.TASK_ID.eq(taskId)).execute();
+    for (Long cid : ids) {
+      dsl.insertInto(TASK_CATEGORIES, TASK_CATEGORIES.TASK_ID, TASK_CATEGORIES.CATEGORY_ID)
+          .values(taskId, cid)
+          .execute();
+    }
+    return ids;
+  }
+
+  /** Maps task records to DTOs, batch-loading their categories in one query. */
+  List<Task> toDtos(List<TasksRecord> records) {
+    if (records.isEmpty()) {
+      return List.of();
+    }
+    List<Long> ids = records.stream().map(TasksRecord::getId).toList();
+    Map<Long, List<Long>> catsByTask =
+        dsl.select(TASK_CATEGORIES.TASK_ID, TASK_CATEGORIES.CATEGORY_ID)
+            .from(TASK_CATEGORIES)
+            .where(TASK_CATEGORIES.TASK_ID.in(ids))
+            .fetchGroups(TASK_CATEGORIES.TASK_ID, TASK_CATEGORIES.CATEGORY_ID);
+    return records.stream()
+        .map(r -> toDto(r, catsByTask.getOrDefault(r.getId(), List.of())))
+        .toList();
+  }
+
   private static void applyInput(TasksRecord r, TaskInput in) {
     r.setTitle(in.getTitle());
     r.setDescriptionMd(in.getDescriptionMd() != null ? in.getDescriptionMd() : "");
@@ -115,14 +160,13 @@ public class TaskService {
     r.setDueTime(in.getDueTime());
     r.setScheduledAt(in.getScheduledAt());
     r.setEstimateMinutes(in.getEstimateMinutes());
-    r.setCategoryId(in.getCategoryId());
     r.setProjectId(in.getProjectId());
   }
 
-  static Task toDto(TasksRecord r) {
+  static Task toDto(TasksRecord r, List<Long> categoryIds) {
     return new Task()
         .id(r.getId())
-        .categoryId(r.getCategoryId())
+        .categoryIds(categoryIds)
         .projectId(r.getProjectId())
         .title(r.getTitle())
         .descriptionMd(r.getDescriptionMd())

@@ -80,9 +80,9 @@ class FilterQueryIntegrationTest {
 
   @Test
   void filtersByStatus() throws Exception {
-    List<String> titles = queryTitles("{'field':'status','cmp':'eq','value':'INBOX'}");
-    assertThat(titles).contains("Read Designing Data-Intensive Applications");
-    assertThat(titles).doesNotContain("Buy groceries"); // TODO, not INBOX
+    List<String> titles = queryTitles("{'field':'status','cmp':'eq','value':'IN_PROGRESS'}");
+    assertThat(titles).contains("Finish Phase 1 skeleton"); // seeded IN_PROGRESS
+    assertThat(titles).doesNotContain("Buy groceries"); // TODO, not IN_PROGRESS
   }
 
   @Test

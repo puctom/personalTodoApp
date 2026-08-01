@@ -1,5 +1,28 @@
 # Personal TODO App
 
+## Running:
+
+### Backend: Postgres + app
+
+- postgres
+
+`docker compose -f deploy/compose.dev.yaml up -d`
+Docker compose composes the containerized services, for now the one there is the Postgres container. It runs in a container on port 5432, which is forwarded to port 5433 on the host machine.
+
+- backend
+
+` ./gradlew bootRun` - gradle wrapper runs the spring boot app.
+Few steps in the build:
+
+- generateJooq generates the jOOQ classs
+- openApiGenerate - generates the API classes and interfaces
+- Then Java compilation, launch of Tomcat on :8080, Flyway migrates the database
+- somehow UserSeeder.java is invoked to insert a default user from the environment variables
+
+### Frontend
+
+`npm run dev`, maybe with `npm run install` before.
+
 Self-hosted, single-user task manager: a filterable table of tasks with
 saved named views ("this week", "uncompleted University", …). Built as a
 learning project with documented decisions — see `docs/adr/`.

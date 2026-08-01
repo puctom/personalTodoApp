@@ -1,4 +1,4 @@
-import { Button, Group, Modal, NumberInput, Select, Stack, TextInput } from '@mantine/core';
+import { Button, Group, Modal, NumberInput, Stack, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -18,17 +18,23 @@ import {
 } from '../api/generated/todoApi';
 import { invalidateTasks } from '../api/hooks';
 import { CreatableEntitySelect } from './CreatableEntitySelect';
+import { CreatableMultiSelect } from './CreatableMultiSelect';
 import { MarkdownEditor } from './MarkdownEditor';
+import { StatusEditor } from './TaskFieldEditors';
 import { TaskLinksSection } from './TaskLinksSection';
-import { googleCalendarUrl } from '../lib/task';
+import { calendarLinkProps, tintInputStyles, URGENCY_META, urgencyOf } from '../lib/task';
 
 interface Props {
   opened: boolean;
   onClose: () => void;
   task?: Task | null;
+  /** When true, prefill from {@link task} but create a brand-new task (clone). */
+  duplicate?: boolean;
 }
 
-export function TaskFormModal({ opened, onClose, task }: Props) {
+export function TaskFormModal({ opened, onClose, task, duplicate = false }: Props) {
+  // task drives the prefill; isEdit decides create-vs-update (a clone is a create).
+  const isEdit = !!task && !duplicate;
   const qc = useQueryClient();
   const categories = useListCategories().data ?? [];
   const projects = useListProjects().data ?? [];
@@ -41,12 +47,12 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   const [title, setTitle] = useState('');
   const [descriptionMd, setDescriptionMd] = useState('');
   const [location, setLocation] = useState('');
-  const [status, setStatus] = useState<TaskStatus>(TaskStatus.INBOX);
+  const [status, setStatus] = useState<TaskStatus>(TaskStatus.TODO);
   const [priority, setPriority] = useState<number>(1);
   const [dueTime, setDueTime] = useState<Date | null>(null);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [estimateMinutes, setEstimateMinutes] = useState<number | string>('');
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
 
   // Reset the form whenever it opens (for create) or the edited task changes.
@@ -55,16 +61,29 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     setTitle(task?.title ?? '');
     setDescriptionMd(task?.descriptionMd ?? '');
     setLocation(task?.location ?? '');
-    setStatus(task?.status ?? TaskStatus.INBOX);
+    setStatus(task?.status ?? TaskStatus.TODO);
     setPriority(task?.priority ?? 1);
     setDueTime(task?.dueTime ? new Date(task.dueTime) : null);
     setScheduledAt(task?.scheduledAt ? new Date(task.scheduledAt) : null);
     setEstimateMinutes(task?.estimateMinutes ?? '');
-    setCategoryId(task?.categoryId ?? null);
+    setCategoryIds(task?.categoryIds ?? []);
     setProjectId(task?.projectId ?? null);
   }, [opened, task]);
 
   const saving = createTask.isPending || updateTask.isPending;
+
+  // Deadlines default to end of day: when a day is first picked, set 23:59 instead
+  // of midnight. Manual time edits afterwards (dueTime already set) are preserved,
+  // and clearing the date saves no time at all.
+  function handleDueChange(v: Date | null) {
+    if (v && !dueTime) {
+      const d = new Date(v);
+      d.setHours(23, 59, 0, 0);
+      setDueTime(d);
+    } else {
+      setDueTime(v);
+    }
+  }
 
   async function handleCreateCategory(name: string): Promise<number> {
     const created = await createCategory.mutateAsync({ data: { name } });
@@ -78,6 +97,18 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
     return created.id;
   }
 
+  // ADR-0011: a project's implied categories are seeded as defaults only when
+  // creating a task (not on edit). They merge into the current set and stay removable.
+  function handleProjectChange(id: number | null) {
+    setProjectId(id);
+    if (!task && id != null) {
+      const implied = projects.find((p) => p.id === id)?.categoryIds ?? [];
+      if (implied.length) {
+        setCategoryIds((prev) => Array.from(new Set([...prev, ...implied])));
+      }
+    }
+  }
+
   async function handleSubmit() {
     const input: TaskInput = {
       title: title.trim(),
@@ -88,17 +119,17 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
       dueTime: dueTime ? dueTime.toISOString() : null,
       scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
       estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
-      categoryId,
+      categoryIds,
       projectId,
     };
     try {
-      if (task) {
-        await updateTask.mutateAsync({ id: task.id, data: input });
+      if (isEdit) {
+        await updateTask.mutateAsync({ id: task!.id, data: input });
       } else {
         await createTask.mutateAsync({ data: input });
       }
       invalidateTasks(qc);
-      notifications.show({ message: task ? 'Task updated' : 'Task created' });
+      notifications.show({ message: isEdit ? 'Task updated' : 'Task created' });
       onClose();
     } catch {
       notifications.show({ color: 'red', message: 'Could not save task' });
@@ -106,7 +137,12 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={task ? 'Edit task' : 'New task'} size="lg">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={isEdit ? 'Edit task' : duplicate ? 'Duplicate task' : 'New task'}
+      size="lg"
+    >
       <Stack>
         <TextInput
           label="Title"
@@ -115,13 +151,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           onChange={(e) => setTitle(e.currentTarget.value)}
         />
         <Group grow>
-          <Select
-            label="Status"
-            value={status}
-            onChange={(v) => setStatus((v as TaskStatus) ?? TaskStatus.INBOX)}
-            data={Object.values(TaskStatus).map((s) => ({ value: s, label: s }))}
-            allowDeselect={false}
-          />
+          <StatusEditor label="Status" size="sm" value={status} onChange={setStatus} />
           <NumberInput
             label="Priority"
             value={priority}
@@ -135,13 +165,20 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           <DateTimePicker
             label="Due"
             clearable
+            highlightToday={true}
             value={dueTime}
-            onChange={setDueTime}
+            onChange={handleDueChange}
             placeholder="No deadline"
+            styles={
+              dueTime
+                ? tintInputStyles(URGENCY_META[urgencyOf(dueTime.toISOString())].color)
+                : undefined
+            }
           />
           <DateTimePicker
             label="Scheduled"
             clearable
+            highlightToday={true}
             value={scheduledAt}
             onChange={setScheduledAt}
             placeholder="Not scheduled"
@@ -154,19 +191,19 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
             placeholder="—"
           />
         </Group>
-        <Group grow>
-          <CreatableEntitySelect
-            label="Category"
+        <Group grow align="flex-start">
+          <CreatableMultiSelect
+            label="Categories"
             options={categories}
-            value={categoryId}
-            onChange={setCategoryId}
+            value={categoryIds}
+            onChange={setCategoryIds}
             onCreate={handleCreateCategory}
           />
           <CreatableEntitySelect
             label="Project"
             options={projects}
             value={projectId}
-            onChange={setProjectId}
+            onChange={handleProjectChange}
             onCreate={handleCreateProject}
           />
         </Group>
@@ -176,13 +213,12 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
           onChange={(e) => setLocation(e.currentTarget.value)}
         />
         <MarkdownEditor label="Description" value={descriptionMd} onChange={setDescriptionMd} />
-        {task && <TaskLinksSection taskId={task.id} />}
+        {isEdit && <TaskLinksSection taskId={task!.id} />}
         <Group justify="space-between">
           <Button
             variant="subtle"
             disabled={!title.trim()}
-            component="a"
-            href={googleCalendarUrl({
+            {...calendarLinkProps({
               title: title.trim(),
               descriptionMd,
               location: location.trim() || null,
@@ -190,8 +226,6 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
               scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
               estimateMinutes: estimateMinutes === '' ? null : Number(estimateMinutes),
             })}
-            target="_blank"
-            rel="noopener noreferrer"
           >
             Add to Google Calendar
           </Button>
@@ -200,7 +234,7 @@ export function TaskFormModal({ opened, onClose, task }: Props) {
               Cancel
             </Button>
             <Button onClick={handleSubmit} loading={saving} disabled={!title.trim()}>
-              {task ? 'Save' : 'Create'}
+              {isEdit ? 'Save' : 'Create'}
             </Button>
           </Group>
         </Group>

@@ -31,8 +31,8 @@ this applciation but also not dumb it down using some poor technologies, e.g. I'
 - `scheduled_at` (nullable timestamptz, ADR-0009) is when the user plans to do the task — distinct from `due_time`; it's the calendar-event start time.
 - "Urgent"/"These days"/"Long shot" are UI-only labels derived from `due_time` at render time; never stored.
 - Quick-add presets (`task_templates`) stamp a concrete `due_time` offset; they are never stored labels.
-- `categories` (flat) and `projects` (archivable, optional category) are separate tables.
-- Status enum INBOX/TODO/IN_PROGRESS/DONE/CANCELLED; transition enforcement deferred.
+- `categories` (flat) and `projects` (archivable) are separate tables. Task↔category is many-to-many (`task_categories`); a project *implies* categories (`project_categories`) seeded onto a task at creation only — defaults, not enforced (ADR-0011). Task still has one project. Deletes de-assign (link CASCADE / `project_id` SET NULL), never cascade to tasks.
+- Status enum TODO/IN_PROGRESS/DONE/CANCELLED (INBOX dropped in V5); transition enforcement deferred.
 - Task links: symmetric relates-to, single row, `from_id < to_id`.
 - Saved views: name + filter AST (JSONB, spec in ADR-0008) + layout JSONB (TanStack state, opaque to backend); homepage shows N views stacked.
 

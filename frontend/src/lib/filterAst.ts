@@ -17,9 +17,13 @@ export type CmpKey =
   | 'between'
   | 'within_days'
   | 'overdue'
-  | 'matches';
+  | 'matches'
+  | 'has_any'
+  | 'has_all'
+  | 'exact'
+  | 'none_of';
 
-export type FieldKind = 'status' | 'int' | 'id' | 'text' | 'timestamp';
+export type FieldKind = 'status' | 'int' | 'id' | 'category' | 'text' | 'timestamp';
 
 export interface FieldMeta {
   key: string;
@@ -32,7 +36,7 @@ export interface FieldMeta {
 export const FIELDS: FieldMeta[] = [
   { key: 'status', label: 'Status', kind: 'status', cmps: ['eq', 'neq', 'in', 'not_in'] },
   { key: 'priority', label: 'Priority', kind: 'int', cmps: ['eq', 'neq', 'gte', 'lte', 'in'] },
-  { key: 'category_id', label: 'Category', kind: 'id', cmps: ['eq', 'neq', 'in', 'not_in', 'is_null', 'not_null'] },
+  { key: 'category', label: 'Category', kind: 'category', cmps: ['has_any', 'has_all', 'exact', 'none_of', 'is_null', 'not_null'] },
   { key: 'project_id', label: 'Project', kind: 'id', cmps: ['eq', 'neq', 'in', 'not_in', 'is_null', 'not_null'] },
   { key: 'title', label: 'Title', kind: 'text', cmps: ['contains', 'eq'] },
   { key: 'description', label: 'Description', kind: 'text', cmps: ['contains'] },
@@ -60,13 +64,19 @@ export const CMP_LABELS: Record<CmpKey, string> = {
   within_days: 'within N days',
   overdue: 'overdue',
   matches: 'full-text',
+  has_any: 'has any of',
+  has_all: 'has all of',
+  exact: 'is exactly',
+  none_of: 'has none of',
 };
 
 export type Arity = 'none' | 'single' | 'array' | 'pair';
 
+const ARRAY_CMPS: CmpKey[] = ['in', 'not_in', 'has_any', 'has_all', 'exact', 'none_of'];
+
 export function arityOf(cmp: CmpKey): Arity {
   if (cmp === 'is_null' || cmp === 'not_null' || cmp === 'overdue') return 'none';
-  if (cmp === 'in' || cmp === 'not_in') return 'array';
+  if (ARRAY_CMPS.includes(cmp)) return 'array';
   if (cmp === 'between') return 'pair';
   return 'single';
 }
@@ -132,4 +142,4 @@ export function parse(ast: FilterAst | null | undefined): BuilderCond[] | null {
   return null; // nested / or / not — not editable in the simple builder
 }
 
-export const STATUSES = ['INBOX', 'TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'];
+export const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'];

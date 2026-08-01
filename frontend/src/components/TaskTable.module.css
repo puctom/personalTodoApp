@@ -1,0 +1,38 @@
+/* Per-cell inline edit: pencil is hidden until the cell is hovered. */
+.editable {
+  /* keep display text and pencil on one line */
+}
+
+.pencil {
+  visibility: hidden;
+}
+
+.editable:hover .pencil {
+  visibility: visible;
+}
+
+.clickableRow {
+  cursor: pointer;
+}
+
+/* Clamp long Category/Project text to a couple of lines, then ellipsis, so it
+   never wraps tall enough to squish the Title column (table-layout: fixed). */
+.clamp {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Toolbar (task count + add + columns) pinned above the sticky table header. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--mantine-color-body);
+  padding-block: var(--mantine-spacing-xs);
+}

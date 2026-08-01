@@ -1,0 +1,334 @@
+import {
+  ActionIcon,
+  Box,
+  Button,
+  Collapse,
+  Group,
+  MultiSelect,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { notifications } from '@mantine/notifications';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import {
+  getListCategoriesQueryKey,
+  getListProjectsQueryKey,
+  useAddProjectCategory,
+  useCreateCategory,
+  useCreateProject,
+  useDeleteCategory,
+  useDeleteProject,
+  useListCategories,
+  useListProjects,
+  useRemoveProjectCategory,
+  useUpdateCategory,
+  useUpdateProject,
+  type Category,
+  type Project,
+} from '../api/generated/todoApi';
+import { invalidateTasks } from '../api/hooks';
+
+export function ManagePage() {
+  const categories = useListCategories().data ?? [];
+  return (
+    <Stack>
+      <Title order={2}>Manage categories &amp; projects</Title>
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        <CategoriesSection />
+        <ProjectsSection categories={categories} />
+      </SimpleGrid>
+    </Stack>
+  );
+}
+
+// --- Categories --------------------------------------------------------------
+
+function CategoriesSection() {
+  const qc = useQueryClient();
+  const categories = useListCategories().data ?? [];
+  const create = useCreateCategory();
+  const [name, setName] = useState('');
+
+  function add() {
+    const n = name.trim();
+    if (!n) return;
+    create.mutate(
+      { data: { name: n } },
+      {
+        onSuccess: () => {
+          setName('');
+          qc.invalidateQueries({ queryKey: getListCategoriesQueryKey() });
+        },
+        onError: () => notifications.show({ color: 'red', message: 'Could not add (duplicate?)' }),
+      },
+    );
+  }
+
+  return (
+    <Paper withBorder p="md">
+      <Title order={3} mb="sm">
+        Categories
+      </Title>
+      <Group mb="sm">
+        <TextInput
+          style={{ flex: 1 }}
+          placeholder="New category"
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+        />
+        <Button onClick={add} disabled={!name.trim()}>
+          Add
+        </Button>
+      </Group>
+      {categories.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          No categories yet.
+        </Text>
+      ) : (
+        <Table>
+          <Table.Tbody>
+            {categories.map((c) => (
+              <CategoryRow key={c.id} cat={c} />
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Paper>
+  );
+}
+
+function CategoryRow({ cat }: { cat: Category }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(cat.name);
+  const update = useUpdateCategory();
+  const del = useDeleteCategory();
+  const refresh = () => qc.invalidateQueries({ queryKey: getListCategoriesQueryKey() });
+
+  function save() {
+    const n = name.trim();
+    if (!n || n === cat.name) {
+      setName(cat.name);
+      return;
+    }
+    update.mutate(
+      { id: cat.id, data: { name: n } },
+      {
+        onSuccess: refresh,
+        onError: () => {
+          setName(cat.name);
+          notifications.show({ color: 'red', message: 'Rename failed (duplicate?)' });
+        },
+      },
+    );
+  }
+
+  function remove() {
+    modals.openConfirmModal({
+      title: 'Delete category',
+      children: (
+        <Text size="sm">
+          Delete “{cat.name}”? It will be removed from all tasks and projects (tasks are kept).
+        </Text>
+      ),
+      labels: { confirm: 'Delete', cancel: 'Cancel' },
+      confirmProps: { color: 'red' },
+      onConfirm: () =>
+        del.mutate(
+          { id: cat.id },
+          {
+            onSuccess: () => {
+              refresh();
+              qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+              invalidateTasks(qc);
+            },
+          },
+        ),
+    });
+  }
+
+  return (
+    <Table.Tr>
+      <Table.Td>
+        <TextInput
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onBlur={save}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+      </Table.Td>
+      <Table.Td width={40}>
+        <ActionIcon variant="subtle" color="red" aria-label="Delete" onClick={remove}>
+          ✕
+        </ActionIcon>
+      </Table.Td>
+    </Table.Tr>
+  );
+}
+
+// --- Projects ----------------------------------------------------------------
+
+function ProjectsSection({ categories }: { categories: Category[] }) {
+  const qc = useQueryClient();
+  const projects = useListProjects().data ?? [];
+  const create = useCreateProject();
+  const [name, setName] = useState('');
+
+  function add() {
+    const n = name.trim();
+    if (!n) return;
+    create.mutate(
+      { data: { name: n } },
+      {
+        onSuccess: () => {
+          setName('');
+          qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+        },
+        onError: () => notifications.show({ color: 'red', message: 'Could not add (duplicate?)' }),
+      },
+    );
+  }
+
+  return (
+    <Paper withBorder p="md">
+      <Title order={3} mb="sm">
+        Projects
+      </Title>
+      <Group mb="sm">
+        <TextInput
+          style={{ flex: 1 }}
+          placeholder="New project"
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+        />
+        <Button onClick={add} disabled={!name.trim()}>
+          Add
+        </Button>
+      </Group>
+      {projects.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          No projects yet.
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          {projects.map((p) => (
+            <ProjectRow key={p.id} proj={p} categories={categories} />
+          ))}
+        </Stack>
+      )}
+    </Paper>
+  );
+}
+
+function ProjectRow({ proj, categories }: { proj: Project; categories: Category[] }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(proj.name);
+  const [open, setOpen] = useState(false);
+  const update = useUpdateProject();
+  const del = useDeleteProject();
+  const add = useAddProjectCategory();
+  const remove = useRemoveProjectCategory();
+  const refresh = () => qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+
+  const implied = proj.categoryIds ?? [];
+
+  function save(archived = proj.archived) {
+    const n = name.trim() || proj.name;
+    if (n === proj.name && archived === proj.archived) return;
+    update.mutate(
+      { id: proj.id, data: { name: n, archived } },
+      {
+        onSuccess: refresh,
+        onError: () => {
+          setName(proj.name);
+          notifications.show({ color: 'red', message: 'Save failed (duplicate?)' });
+        },
+      },
+    );
+  }
+
+  function setImplied(next: number[]) {
+    const nextSet = new Set(next);
+    const toAdd = next.filter((id) => !implied.includes(id));
+    const toRemove = implied.filter((id) => !nextSet.has(id));
+    Promise.all([
+      ...toAdd.map((id) => add.mutateAsync({ id: proj.id, data: { categoryId: id } })),
+      ...toRemove.map((id) => remove.mutateAsync({ id: proj.id, categoryId: id })),
+    ])
+      .then(refresh)
+      .catch(() => notifications.show({ color: 'red', message: 'Could not update implied categories' }));
+  }
+
+  function removeProject() {
+    modals.openConfirmModal({
+      title: 'Delete project',
+      children: (
+        <Text size="sm">Delete “{proj.name}”? It will be unassigned from its tasks (tasks are kept).</Text>
+      ),
+      labels: { confirm: 'Delete', cancel: 'Cancel' },
+      confirmProps: { color: 'red' },
+      onConfirm: () =>
+        del.mutate(
+          { id: proj.id },
+          {
+            onSuccess: () => {
+              refresh();
+              invalidateTasks(qc);
+            },
+          },
+        ),
+    });
+  }
+
+  return (
+    <Box>
+      <Group wrap="nowrap" gap="xs">
+        <ActionIcon
+          variant="subtle"
+          aria-label={open ? 'Collapse' : 'Implied categories'}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? '▾' : '▸'}
+        </ActionIcon>
+        <TextInput
+          style={{ flex: 1 }}
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onBlur={() => save()}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+        <Switch
+          size="sm"
+          label="Archived"
+          checked={proj.archived}
+          onChange={(e) => save(e.currentTarget.checked)}
+        />
+        <ActionIcon variant="subtle" color="red" aria-label="Delete" onClick={removeProject}>
+          ✕
+        </ActionIcon>
+      </Group>
+      <Collapse in={open}>
+        <MultiSelect
+          mt="xs"
+          ml="xl"
+          label="Implied categories"
+          placeholder={implied.length ? undefined : 'None'}
+          searchable
+          clearable
+          data={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+          value={implied.map(String)}
+          onChange={(v) => setImplied(v.map(Number))}
+        />
+      </Collapse>
+    </Box>
+  );
+}

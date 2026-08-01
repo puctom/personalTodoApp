@@ -12,7 +12,8 @@ offset; "this week" is a saved filter, never stored state.
 
 Other decisions: categories flat and separate from archivable projects; soft
 delete on `tasks` only; symmetric relates-to links stored once
-(`from_id < to_id`); status enum stable, transition enforcement deferred;
+(`from_id < to_id`); status enum transition enforcement deferred (INBOX dropped
+in Flyway `V5` — recreated the enum as TODO/IN_PROGRESS/DONE/CANCELLED, default TODO);
 descriptions = raw Markdown. `updated_at` maintained in application code,
 not triggers. Postgres enums over text+CHECK (values are stable).
 
